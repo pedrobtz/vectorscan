@@ -298,10 +298,10 @@ base_time <- system.time({
 
 vs_time["elapsed"]
 #> elapsed 
-#>   0.012
+#>   0.007
 base_time["elapsed"]
 #> elapsed 
-#>   0.036
+#>   0.021
 ```
 
 The gap widens as you add more patterns. With a hundred rules (realistic
