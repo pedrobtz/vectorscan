@@ -99,6 +99,16 @@ assumes inputs are already validated, so keep checks in R.
   in a stub build. When adding tests that exercise native scanning, guard them
   the same way (or `skip_if_not(hs_available())`).
 
+## Continuous integration
+
+Main is checked weekly: `R-CMD-check.yaml`, `coverage.yaml`,
+`build-modes.yaml`, `native-checks.yaml`, `vendor-upstream.yaml`,
+`vendor.yaml` run on Saturdays between 04:22 and 04:47 UTC, five minutes
+apart, in the package's own slot of the portfolio's weekend window. The
+`schedule:` triggers were removed on 2026-11-15, while the repository was
+private and Actions minutes were metered, and restored on 2026-12-22 now
+that it is public.
+
 ## Conventions
 
 - roxygen2 with markdown (`Roxygen: list(markdown = TRUE)`); edit roxygen
