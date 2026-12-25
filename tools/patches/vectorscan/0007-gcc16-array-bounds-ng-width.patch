@@ -1,0 +1,35 @@
+Silence GCC 16's -Warray-bounds in nfagraph/ng_width.cpp
+
+GCC 16 (R-hub's ubuntu-gcc16 container) reports nine -Warray-bounds
+warnings, "array subscript 'std::_Vector_base<unsigned char, ...>[0]' is
+partly outside array bounds of 'unsigned char [24]'", when it inlines the
+destructor of Boost Graph's two_bit_color_map (a shared_ptr to its colour
+array) into ue2::findMinWidth(). The warning comes from libstdc++'s
+shared_ptr control block as GCC sees it after inlining, not from a read or
+write in Vectorscan's code, and -Wall turns it on. R CMD check counts it as
+a significant warning at install, which makes the check a WARNING.
+
+Pragmas cannot carry the fix (patch 0004 removes them because R CMD check
+notes them), so this sets COMPILE_OPTIONS -Wno-array-bounds on that one
+source file, for GCC only. Every other file keeps -Wall unchanged.
+
+Local, not upstream.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -263,6 +263,15 @@
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${EXTRA_CXX_FLAGS} ${HS_CXX_FLAGS}")
+ endif()
+ 
++# R package patch: GCC 16 reports -Warray-bounds (part of -Wall) inside
++# libstdc++'s shared_ptr control block when it inlines the destructor of
++# Boost Graph's two_bit_color_map into ue2::findMinWidth(). R CMD check
++# counts the warning as significant. Silence it for this file only.
++if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
++    set_source_files_properties(src/nfagraph/ng_width.cpp
++        PROPERTIES COMPILE_OPTIONS "-Wno-array-bounds")
++endif()
++
+ SET(hs_HEADERS
+     ${PROJECT_BINARY_DIR}/hs_version.h
+     src/hs.h

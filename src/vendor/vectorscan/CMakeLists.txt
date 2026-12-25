@@ -263,6 +263,15 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${EXTRA_C_FLAGS} ${HS_C_FLAGS}")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${EXTRA_CXX_FLAGS} ${HS_CXX_FLAGS}")
 endif()
 
+# R package patch: GCC 16 reports -Warray-bounds (part of -Wall) inside
+# libstdc++'s shared_ptr control block when it inlines the destructor of
+# Boost Graph's two_bit_color_map into ue2::findMinWidth(). R CMD check
+# counts the warning as significant. Silence it for this file only.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(src/nfagraph/ng_width.cpp
+        PROPERTIES COMPILE_OPTIONS "-Wno-array-bounds")
+endif()
+
 SET(hs_HEADERS
     ${PROJECT_BINARY_DIR}/hs_version.h
     src/hs.h

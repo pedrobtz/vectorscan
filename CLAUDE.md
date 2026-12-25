@@ -143,7 +143,8 @@ they change the vendored build.
   HS flags in the fat runtime, 0003 `build_wrapper.sh` without `rev`, 0004
   drop diagnostic pragmas, 0005 vermicelli tail over-read (reported
   upstream as VectorCamp/vectorscan#451), 0006 gough SOM slots through a
-  pointer. Each explains itself in its header.
+  pointer, 0007 GCC 16's `-Warray-bounds` off for `ng_width.cpp` only.
+  Each explains itself in its header.
 - **PCRE2 10.48** (BSD-3-Clause) in `src/vendor/pcre2`, a fallback when no
   system PCRE2 is found, built with hidden symbols.
 - Never edit either tree by hand: `tools/vendor/verify` (the `vendor`
