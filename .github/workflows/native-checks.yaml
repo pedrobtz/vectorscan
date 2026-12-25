@@ -72,10 +72,8 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:lto'))
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1
 
-  # Red on main since 2026-10-06: the rchk image has no cmake, so the bundled
-  # libhs never builds. Fixed in roadmap Stage 1. Not blocking yet: once the
-  # findings are triaged to zero, set fail-on-findings: true so the next one
-  # is a regression rather than an annotation nobody opens.
+  # The rchk image has no cmake, which configure needs to build the bundled
+  # libhs (red on main from 2026-10-06 until roadmap Stage 1, #27).
   rchk:
     if: >-
       github.event_name != 'pull_request'
@@ -84,6 +82,8 @@ jobs:
         || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
         || contains(github.event.pull_request.labels.*.name, 'skip-ci:rchk'))
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
+    with:
+      system-packages: cmake
 
   # CRAN's rcnst, rlibro and vnu checks -- the "Additional issues" nothing
   # above reproduces. Full runs only: `quick`, which skips all three, on

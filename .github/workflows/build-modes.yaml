@@ -1,6 +1,7 @@
 # The build modes R-CMD-check.yaml does not reach: linking a system libhs
 # (VECTORSCAN_USE_SYSTEM), the runtime-stub build (VECTORSCAN_ALLOW_STUBS), and
-# the two PCRE2 routes for hs_capture() (VECTORSCAN_PCRE2=system|vendored).
+# the two PCRE2 routes for hs_capture() (VECTORSCAN_PCRE2=system|vendored),
+# and configure's own platform handling (tools/ci/configure-test.sh).
 #
 # Both are development conveniences, and both rot silently if nothing builds
 # them: the system path is what a distribution packager would use, and the
@@ -85,6 +86,9 @@ jobs:
             forbid: "building vendored PCRE2"
             hs-available: "TRUE"
             pcre2-source: system
+            # No MAKEFLAGS: the bundled build's default parallelism (D6).
+            makeflags: ""
+            expect-jobs: "build jobs: 2 (default)"
           # The vendored PCRE2 in the setting where a clash could happen: a
           # system PCRE2 is installed and loaded by R. The package's .so must
           # export no pcre2_* symbol, so nothing can resolve to R's copy.
@@ -98,6 +102,9 @@ jobs:
             forbid: ""
             hs-available: "TRUE"
             pcre2-source: vendored
+            # The bundled build takes -jN from MAKEFLAGS (D6).
+            makeflags: "-j3"
+            expect-jobs: "build jobs: 3 (MAKEFLAGS)"
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -128,6 +135,8 @@ jobs:
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          MAKEFLAGS: ${{ matrix.makeflags }}
         with:
           args: 'c("--no-manual", "--as-cran")'
           upload-snapshots: true
@@ -142,11 +151,16 @@ jobs:
           MODE: ${{ matrix.mode }}
           WANT_HS: ${{ matrix.hs-available }}
           WANT_PCRE2: ${{ matrix.pcre2-source }}
+          EXPECT_JOBS: ${{ matrix.expect-jobs }}
         run: |
           set -eu
           log=check/vectorscan.Rcheck/00install.out
           grep -F "configure:" "$log"
           grep -qF "$EXPECT" "$log"
+          if [ -n "$EXPECT_JOBS" ] && ! grep -qF "configure: $EXPECT_JOBS" "$log"; then
+            echo "::error::configure did not log '$EXPECT_JOBS' in the $MODE job"
+            exit 1
+          fi
           if [ -n "$FORBID" ] && grep -qF "$FORBID" "$log"; then
             echo "::error::'$FORBID' happened in the $MODE job"
             exit 1
@@ -168,3 +182,15 @@ jobs:
               exit 1
             fi
           fi
+
+  # configure's and configure.win's platform handling, with cmake and the
+  # compiler faked: the architecture check (D4) and the build parallelism
+  # (D6), on both scripts. Seconds, not a build.
+  configure:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test configure and configure.win
+        run: sh tools/ci/configure-test.sh
