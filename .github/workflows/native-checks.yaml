@@ -74,6 +74,15 @@ jobs:
 
   # The rchk image has no cmake, which configure needs to build the bundled
   # libhs (red on main from 2026-10-06 until roadmap Stage 1, #27).
+  #
+  # exclude-objects makes rchk link its bitcode from the package's own
+  # objects under src/ (capture, init, vectorscan) instead of the whole
+  # shared object. The whole one includes libhs, whose x86-64 fat runtime
+  # compiles each source once per microarchitecture and renames the symbols
+  # in the objects only, so the bitcode copies collide ("Linking globals
+  # named 'Crc32c_ComputeBuf': symbol multiply defined"). libhs and PCRE2
+  # call no R API, so nothing is lost. The pattern must match something:
+  # link.o only forces the C++ linker.
   rchk:
     if: >-
       github.event_name != 'pull_request'
@@ -84,6 +93,7 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
     with:
       system-packages: cmake
+      exclude-objects: link.o
 
   # CRAN's rcnst, rlibro and vnu checks -- the "Additional issues" nothing
   # above reproduces. Full runs only: `quick`, which skips all three, on
