@@ -1,0 +1,434 @@
+# vectorscan: roadmap
+
+Status: re-planned 2026-12-25, approved by the maintainer after an expert
+review. Implements [design.md](design.md).
+Target: v0.1.0, the first release, on r-universe first; CRAN is deferred,
+not dropped ([D2](design.md#12-decisions)).
+Tracking: [v0.1.0 (#18)](https://github.com/pedrobtz/vectorscan/issues/18),
+with one sub-issue per stage.
+
+## Re-plan of 2026-12-25
+
+The first roadmap (2026-09-26, in this file's history as the top-level
+`roadmap.md`) planned five stages towards CRAN. Most of its work is done:
+the foundation CI and test suite, the vectorised verbs, capture groups,
+the vendoring pipeline. Several of its open boxes were already done when it
+was re-planned: `hs_match()` and `hs_detect()` (R/verbs.R), the literal API
+(`hs_compile(literal = TRUE)`), flags as strings (`hs_flags()`), and
+callback safety (errors caught with `R_tryEval()` and re-raised after the
+scan). The design it carried moved to [design.md](design.md).
+
+Decisions taken with the re-plan, recorded in the design:
+
+- **r-universe first** ([D2](design.md#12-decisions)): 0.1.0 is ready when
+  it can go on r-universe; CRAN build-time tuning, the libhs CI cache and
+  the CRAN checklist move after 0.1.0.
+- **Architecture policy** ([D4](design.md#12-decisions)): configure fails
+  on unsupported targets (Wasm among them) with a clear message; stubs stay
+  for development only.
+- **Vectorscan 5.4.14 with `BH (>= 1.93.0-1)`**
+  ([D5](design.md#12-decisions)), keeping patch 0005, now reported upstream
+  as VectorCamp/vectorscan#451.
+- **Build parallelism from `MAKEFLAGS`** ([D6](design.md#12-decisions)).
+- **Raw inputs of 4 GiB or more are refused, not truncated**
+  ([D7](design.md#12-decisions)).
+- **Deferred to 0.2.0 or later** ([§11](design.md#11-after-010)):
+  character-offset conversion; all of the old Stage 3 (performance) and
+  Stage 5 (ecosystem); CRAN build-time tuning, the libhs CI cache and the
+  CRAN checklist; Windows arm64 and Wasm support.
+
+CI: quick by default. Stages 1 and 2 are `full` because they change the
+build of the vendored library; Stages 5 to 7 are always `full`. The quick
+profile's gctorture runs at r-actions' default `quick-step` (500) under a
+10-minute budget; its last measured test step took 3.4 minutes. Nothing
+else was tuned.
+
+## Stages
+
+<!-- markdownlint-disable MD013 -->
+| Stage | Title | CI | Issue | Pull request | Done |
+| --- | --- | --- | --- | --- | --- |
+| 0 | [Identity](#stage-0--identity) | quick | [#42](https://github.com/pedrobtz/vectorscan/issues/42) | | |
+| 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | | |
+| 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | | |
+| 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | | |
+| 4 | [Assurance](#stage-4--assurance) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |
+| 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
+| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
+| 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
+<!-- markdownlint-enable MD013 -->
+
+## Stage 0 — Identity
+
+**Issue.** [#42](https://github.com/pedrobtz/vectorscan/issues/42),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`: documentation and CI configuration only, labelled
+`ci:minimal`.
+
+**Goal.** The package follows the portfolio conventions: its design,
+roadmap and assurance file are in `.agents/`, its CI is gated and
+labelled, and the v0.1.0 issue tracks one sub-issue per stage.
+
+**Work.**
+
+- `.agents/design.md` recording the existing design and the 2026-12-25
+  decisions; this roadmap replacing the top-level `roadmap.md` (moved with
+  `git mv`, so its history stays).
+- The eight stage issues as sub-issues of #18, labelled `stage`; #18 on the
+  First releases board.
+- `CLAUDE.md` with the `<!-- r-skills: shared-rules -->` marker, keeping
+  only what is specific to this package.
+- `.agents/assurance.md` (kinds `compiled`, `untrusted-input`,
+  `lifecycle`), one `assurance` issue per gap, and the `assurance.yaml`
+  caller with `ungated-jobs: fail`.
+- CI to the shared `ci.md`: `gctorture.yaml` as its own caller (wide step
+  under a 10-minute budget on pull requests, step 100 daily and on
+  dispatch); `profile: auto` and label tests in `R-CMD-check.yaml` and
+  `native-checks.yaml`, whose `paths-ignore` goes; `build-modes.yaml`
+  gated through `changes.yml`; `coverage.yaml` off its v1.15.0 pin, at
+  v1.56.0's commit; the Windows R-devel runner row in the full profile;
+  the `ci:docs` label beside `full-ci` and `ci:minimal`.
+- `.Rbuildignore` with the entries the shared `r-package.md` lists.
+
+**Tests.**
+
+- `.agents/assurance.md`: the r-actions assurance check (file and gating
+  steps), run locally and in CI, in `assurance.yaml`.
+
+**Exit criteria.**
+
+- `assurance.yaml` is green on the pull request, with 0 problems and 0
+  ungated jobs.
+- Every stage below has exactly one sub-issue of #18 with the same title,
+  in order, linked from this file.
+- #18 is on the First releases board, `Stage` `Building`, `r-universe`
+  `no`.
+- The pull request's checks pass or are skipped as `ci:minimal` intends:
+  one quick R CMD check, coverage, vendor and assurance run.
+
+**Design.** [§1](design.md#1-purpose) to [§13](design.md#13-open-questions)
+are recorded, not changed.
+
+## Stage 1 — Build health
+
+**Issue.** [#43](https://github.com/pedrobtz/vectorscan/issues/43),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full — changes the build of the vendored library and configure's
+platform handling; the sanitizers, valgrind and rchk must see it`.
+
+**Goal.** Every check on main builds the package: rchk analyses the C
+layer, the gcc16 container has no significant-warnings WARNING, and
+configure refuses unsupported platforms instead of building stubs.
+
+**Work.**
+
+- rchk ([#27](https://github.com/pedrobtz/vectorscan/issues/27)): add
+  `system-packages: cmake` to the `rchk` job in `native-checks.yaml`, and
+  `exclude-objects: link.o` if the analysis is killed with exit 137. Triage
+  its findings.
+- The gcc16 "significant warnings" WARNING: find the source (most likely
+  Vectorscan's own `-Wall -Wextra` against BH 1.93) and fix it with a
+  `tools/patches/vectorscan/` entry, listed in the manifest and
+  `inst/COPYRIGHTS`.
+- Take `-jN` from `MAKEFLAGS`, default 2
+  ([D6](design.md#12-decisions)), in `configure` and `configure.win`.
+- An explicit architecture check in `configure`
+  ([D4](design.md#12-decisions)): fail at install on targets Vectorscan
+  does not support (Wasm, 32-bit), naming the architecture, unless
+  `VECTORSCAN_ALLOW_STUBS` is set.
+- Give the stub build's error a condition class (src/vectorscan.c:12,
+  `unavailable()`), for example `vectorscan_error_unavailable`.
+
+**Tests.**
+
+- rchk: its report on `src/*.c`, run to the end, in `native-checks.yaml`.
+- gcc16 warnings: the `ubuntu-gcc16` container's R CMD check, which fails
+  on the WARNING, in `R-CMD-check.yaml` (full).
+- `MAKEFLAGS`: configure's log names the `-j` it used, with
+  `MAKEFLAGS=-j3` and unset; checked in the `build-modes.yaml` job.
+- Architecture check: configure run with a faked unsupported target
+  (`uname -m` or `R CMD config` overridden to `wasm32`) exits non-zero with
+  the message, and with `VECTORSCAN_ALLOW_STUBS=true` builds the stubs; a
+  `build-modes.yaml` job.
+- Stub error class: the stubs job runs one scan and checks the class,
+  `tests/testthat/test-database.R` ("native stubs fail clearly").
+
+**Exit criteria.**
+
+- A full-profile run is green on the pull request, rchk included, with
+  its findings triaged and `fail-on-findings` decided.
+- The gcc16 container's check has no WARNING.
+- Each test above exists, compares against its oracle and was seen to
+  fail before the change.
+- `.agents/assurance.md`'s rchk row is `done`, and #27 is closed.
+
+**Design.** [§8](design.md#8-build-and-native-code),
+[§9](design.md#9-platforms).
+
+## Stage 2 — Vectorscan 5.4.14
+
+**Issue.** [#44](https://github.com/pedrobtz/vectorscan/issues/44),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full — a vendored library update: sanitizers, valgrind, rchk and
+every platform leg`.
+
+**Goal.** The bundled Vectorscan is 5.4.14, built against Boost from
+`BH (>= 1.93.0-1)`, with the smallest set of local patches.
+
+**Work.**
+
+- Update the manifest to 5.4.14 and re-run `tools/vendor/fetch`
+  ([#19](https://github.com/pedrobtz/vectorscan/issues/19)); re-check each
+  patch; update `inst/COPYRIGHTS`, `src/vendor/README.md`, `CLAUDE.md` and
+  `NEWS.md`.
+- `LinkingTo: BH (>= 1.93.0-1)` ([D5](design.md#12-decisions)).
+- Drop patch 0003 if upstream #412 covers it; keep patch 0005, reported
+  upstream as VectorCamp/vectorscan#451, and point #4 at it.
+- Check that the `HS_*` constants in `R/constants.R` still match `hs.h`.
+
+**Tests.**
+
+- Upstream #420 (libc++ 22+ with Boost before 1.92): `[^A-Za-z]` compiled
+  with `HS_FLAG_UTF8` does not match `"a"`, and matches `"1"`, in
+  `tests/testthat/test-inputs.R`.
+- The vendored tree: `tools/vendor/verify`, in `vendor.yaml`.
+- Patch 0005 still needed: the ASan exerciser's stream scan of 1,000 `x`
+  for `foo.*bar`, in `tools/sanitizer-exercise.R`.
+- Constants: each `HS_FLAG_*` and `HS_MODE_*` equals the value parsed from
+  the bundled `hs_common.h`/`hs_compile.h`, in
+  `tests/testthat/test-parity.R`.
+
+**Exit criteria.**
+
+- `hs_version()` reports 5.4.14 and `vendor.yaml` is green.
+- A full-profile run is green on the pull request.
+- Each test above exists, compares against its oracle and was seen to
+  fail (the #420 test against a build with an older Boost, or by
+  inverting its expectation once).
+- #19 is closed.
+
+**Design.** [§8](design.md#8-build-and-native-code),
+[D5](design.md#12-decisions).
+
+## Stage 3 — API finish
+
+**Issue.** [#45](https://github.com/pedrobtz/vectorscan/issues/45),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`.
+
+**Goal.** A new user starts from the verbs: the Get started vignette is
+built around them, and printing a database says what it holds.
+
+**Work.**
+
+- Rewrite the Get started vignette (`vignettes/vectorscan.Rmd`) around
+  `hs_detect()`, `hs_count()`, `hs_match()`, `hs_extract()` and
+  `hs_capture()`, with the low-level `hs_*` interface in a closing
+  section (the `pkg-docs` skill).
+- A richer `print.hs_database()` (R/database.R:55): pattern count, mode,
+  whether it is compiled, and the database size in bytes.
+
+**Tests.**
+
+- `print.hs_database()`: snapshots of an empty, a compiled and a
+  deserialised database, in `tests/testthat/test-database.R`; the size in
+  the output equals `hs_database_size()`.
+- Vignette: R CMD check builds it with every chunk evaluated (quick
+  profile).
+
+**Exit criteria.**
+
+- The quick profile is green on the pull request.
+- The print snapshots exist and were seen to fail before the change.
+- `pkgdown::check_pkgdown()` passes.
+
+**Design.** [§3](design.md#3-api).
+
+## Stage 4 — Assurance
+
+**Issue.** [#46](https://github.com/pedrobtz/vectorscan/issues/46),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`. The stream fix (#26) changes a handle, so dispatch
+gctorture at step 100 on the branch before merging it.
+
+**Goal.** Every row of `.agents/assurance.md` for the kinds `compiled`,
+`untrusted-input` and `lifecycle` is filled, and the required checks are
+wired.
+
+**Work.**
+
+- Wire `alloc-failure.yml`
+  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)), and fix the
+  `R_Realloc()` in the match callback (src/vectorscan.c:272), which can
+  longjmp through `hs_scan()`: collect into `malloc()`ed buffers with a
+  failure flag, as `vctrsn_hs_scan_many()` does.
+- Wire `analyzers.yml`
+  ([#28](https://github.com/pedrobtz/vectorscan/issues/28)).
+- C tests outside R and `mutation.yml` over them
+  ([#30](https://github.com/pedrobtz/vectorscan/issues/30)).
+- `fuzz.yml` with harnesses that carry an oracle, and a `reach-floor`
+  ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
+  [#32](https://github.com/pedrobtz/vectorscan/issues/32)).
+- Fix the stream left on a freed database after a recompile
+  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)).
+- Refuse raw inputs of 4 GiB or more instead of truncating them
+  (src/vectorscan.c:493, 513, 564;
+  [#36](https://github.com/pedrobtz/vectorscan/issues/36)), and the
+  Limits row that goes with it.
+- Decide and implement invalid UTF-8 under `HS_FLAG_UTF8`
+  ([#35](https://github.com/pedrobtz/vectorscan/issues/35),
+  [§13](design.md#13-open-questions)).
+- The remaining oracle gaps: #33, #34, #37, #38, #39, #40 and #41.
+- Read the mutation survivors and the fuzz-reach and native-coverage gap
+  lists, and file the ones that are missing oracles.
+
+**Tests.** One per gap issue, as each issue names it:
+
+- vectored scans: block scan of the concatenation, `test-inputs.R` (#33);
+- damaged serialized databases: exhaustive truncation and byte changes,
+  `test-serialize.R` (#34);
+- invalid UTF-8: `validUTF8()`, `test-inputs.R` and `test-capture-rules.R`
+  (#35);
+- 4 GiB: `2^32 - 2`, `2^32 - 1`, `2^32` bytes behind an opt-in variable,
+  `test-inputs.R` (#36);
+- `hs_load()` count: the file-size boundary and either side,
+  `test-serialize.R` (#37);
+- PCRE2 limits: the smallest passing limit and one below, per engine,
+  `test-capture-hardening.R` (#38);
+- `hs_ext()`: `2^53` and the next double, `test-ext.R` (#39);
+- SOM horizon: `2^16 - 1`, `2^16`, `2^16 + 1` with
+  `HS_MODE_SOM_HORIZON_SMALL`, `test-stream.R` (#40);
+- handles: state-transition tests, `test-lifecycle.R` (#41);
+- stream after recompile: the original database's match, after `gc()`,
+  `test-stream.R` and the ASan exerciser (#26);
+- alloc-failure: a scan after a failed allocation returns the right
+  matches, `alloc-failure.yml` (#29).
+
+**Exit criteria.**
+
+- `assurance.yaml` is green, and every `gap #<issue>` in
+  `.agents/assurance.md` is closed or moved under "After 0.1.0" here with
+  a reason.
+- `alloc-failure`, `analyzers`, `mutation` and `fuzz` run from
+  `.github/workflows/`, and their rows are `done`.
+- Each test above exists, compares against its oracle and was seen to
+  fail.
+- A step-100 gctorture run dispatched on the branch is green before the
+  #26 fix merges.
+
+**Design.** [§4](design.md#4-objects-and-their-lifetimes),
+[§5](design.md#5-matching-semantics), [§6](design.md#6-serialised-formats),
+[§10](design.md#10-oracles).
+
+## Stage 5 — Full CI
+
+**Issue.** [#47](https://github.com/pedrobtz/vectorscan/issues/47),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The full r-actions profile is green on main's code: valgrind,
+ASan, every platform leg (Windows R-devel included), `nosuggests`,
+`nold`, cran-special, and gctorture at step 100.
+
+**Work.**
+
+- Run the full profile (`full-ci` label) and fix everything it finds,
+  with any open `gctorture` issue the scheduled run filed.
+- Dispatch gctorture at step 100 on the branch and fix what it finds.
+
+**Tests.**
+
+- The full profile itself: R-CMD-check, native-checks, build-modes and
+  gctorture at step 100, on the pull request and on the merge commit.
+
+**Exit criteria.**
+
+- A full-profile run is green on the pull request, a dispatched one is
+  green on the merge commit, and a dispatched step-100 gctorture run is
+  green on the pull request's last commit.
+
+**Design.** None; this stage checks the whole package.
+
+## Stage 6 — v0.1.0 readiness
+
+**Issue.** [#48](https://github.com/pedrobtz/vectorscan/issues/48),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The package is versioned and documented as 0.1.0, ready for
+r-universe.
+
+**Work.**
+
+- `Version: 0.1.0` and the matching `NEWS.md` heading.
+- `cran-comments.md` listing the r-actions CI legs as test environments,
+  kept for the later CRAN submission.
+- `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
+- `SystemRequirements` and the README's installation section say what
+  [§9](design.md#9-platforms) decides.
+
+**Tests.**
+
+- URLs and spelling: the two checks above, run in the pull request.
+- Release metadata: R CMD check `--as-cran` in the full profile.
+
+**Exit criteria.**
+
+- A full-profile r-actions run is green on the merge commit.
+- `urlchecker` and `spelling` report nothing.
+
+**Design.** [D2](design.md#12-decisions).
+
+## Stage 7 — Review
+
+**Issue.** [#49](https://github.com/pedrobtz/vectorscan/issues/49),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The release candidate is reviewed twice, and what the reviews
+find is fixed.
+
+**Work.**
+
+1. Critical review: the `pkg-critical-review` skill (code, tests and
+   style). Its blocking and required findings become sub-issues of #49,
+   fixed together in one pull request that closes each of them.
+2. CRAN review: the `pkg-cran-review` skill, after those fixes, with every
+   FAIL and WARN resolved.
+
+**Tests.**
+
+- Each finding's fix carries the test the finding names, with its oracle.
+
+**Exit criteria.**
+
+- Every blocking and required review issue is closed, the
+  `pkg-cran-review` table is clean, and `NEWS.md` reflects any
+  user-visible fix.
+- A full-profile run is green on the default branch, whose head becomes
+  the release commit.
+- The review skills close #49; then `pkg-universe` puts 0.1.0 on
+  r-universe.
+
+**Design.** None.
+
+## After 0.1.0
+
+- [§11](design.md#11-after-010): character-offset conversion; performance
+  and scale (the old Stage 3); ecosystem (the old Stage 5); CRAN build-time
+  tuning, the libhs CI cache and the CRAN checklist; Windows arm64 and Wasm
+  support. Deferred by the 2026-12-25 re-plan, because 0.1.0 goes to
+  r-universe first and none of them changes what 0.1.0 does.
+
+## Blocking open questions
+
+None. The open question in [§13](design.md#13-open-questions) is settled
+inside Stage 4.

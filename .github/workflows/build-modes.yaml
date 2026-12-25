@@ -14,7 +14,9 @@ on:
   # and the schedule checks main (r-actions README, "Pushes to main").
   schedule:
     - cron: "32 4 * * 6"
+  # `labeled`/`unlabeled` so that adding or removing a CI label reruns it.
   pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   workflow_dispatch:
 
 name: build-modes
@@ -26,7 +28,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The r-actions gate: skips a documentation-only change, reads the CI
+  # labels, and answers to `skip-ci:build-modes`. The `if:` decides the labels
+  # without a runner.
+  changes:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:build-modes'))
+    uses: pedrobtz/r-actions/.github/workflows/changes.yml@v1
+    with:
+      name: build-modes
+
   build-mode:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' }}
     runs-on: ubuntu-latest
     name: ${{ matrix.mode }}
 

@@ -1,0 +1,18 @@
+# Holds .agents/assurance.md to the portfolio's assurance standard, and the
+# package's own workflows to the gating rule of the shared ci.md: every job a
+# pull request starts calls r-actions, waits on the `changes` gate, or says
+# why not. It takes seconds and is not gated.
+on:
+  pull_request:
+  workflow_dispatch:
+
+name: assurance
+
+permissions:
+  contents: read
+
+jobs:
+  assurance:
+    uses: pedrobtz/r-actions/.github/workflows/assurance.yml@v1
+    with:
+      ungated-jobs: fail
