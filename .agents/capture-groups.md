@@ -1,11 +1,13 @@
 # Capture groups — plan
 
-Status: M0 done, backend decided (2026-09-26). Tracks roadmap Stage 2b.
+Status: M0 done, backend decided (2026-09-26). Tracked the first roadmap's
+Stage 2b, now done; the design summary is in [design.md](design.md) §3.3.
 
 ## Goal
 
 Turn text into columns with one regex, at least 10× faster than base R:
 
+<!-- markdownlint-disable MD013 -->
 ```r
 fmt <- "^(?<timestamp>\\S+ \\S+) \\[(?<level>\\w+)\\] (?<location>[^ :]+):(?<line>\\d+) - (?<text>.*)$"
 log <- hs_capture(fmt, readLines("app.log"),
@@ -13,6 +15,7 @@ log <- hs_capture(fmt, readLines("app.log"),
                                      location = character(), line = integer(),
                                      text = character()))
 ```
+<!-- markdownlint-enable MD013 -->
 
 `log` is a data frame with one row per line and one column per capture
 group, as `utils::strcapture()` returns.
@@ -24,7 +27,7 @@ every line matching or 1% matching. macOS arm64, R 4.6.1; the times cover
 matching plus reading every group's offsets.
 
 | 1M lines | all lines match | 1% match |
-|---|---|---|
+| --- | --- | --- |
 | `utils::strcapture(perl = TRUE)` | 12.5 s | 5.7 s |
 | `regexec(perl = TRUE)` alone | 6.3 s | 0.73 s |
 | `grepl(perl = TRUE)` (match only, no groups) | 0.23 s | 0.10 s |
@@ -61,7 +64,7 @@ globally and the second run finds most of its 5 million field values
 already made; the earlier numbers in this file's history had that bias.
 
 | 1M lines | all lines match | 1% match |
-|---|---|---|
+| --- | --- | --- |
 | `utils::strcapture(perl = TRUE)` | 12.8 s | 6.5 s |
 | `hs_capture()` (M3) | 0.60 s (21x) | 0.24 s (27x) |
 
@@ -110,7 +113,7 @@ cannot pay for itself when there is only one pattern to rule out.
 
 ## Architecture
 
-```
+```text
 R:        hs_capture()                    hs_detect() / hs_match() (existing)
             |                                  |
 C glue:   vctrsn_pcre2_compile              vctrsn_hs_scan_many (existing)

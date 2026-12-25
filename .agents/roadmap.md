@@ -1,337 +1,434 @@
-# vectorscan — Roadmap
+# vectorscan: roadmap
 
-A staged plan to take `vectorscan` from a working prototype to a relevant,
-maintained package in the R ecosystem.
+Status: re-planned 2026-12-25, approved by the maintainer after an expert
+review. Implements [design.md](design.md).
+Target: v0.1.0, the first release, on r-universe first; CRAN is deferred,
+not dropped ([D2](design.md#12-decisions)).
+Tracking: [v0.1.0 (#18)](https://github.com/pedrobtz/vectorscan/issues/18),
+with one sub-issue per stage.
 
-## Where the package stands today
+## Re-plan of 2026-12-25
 
-**Strengths**
+The first roadmap (2026-09-26, in this file's history as the top-level
+`roadmap.md`) planned five stages towards CRAN. Most of its work is done:
+the foundation CI and test suite, the vectorised verbs, capture groups,
+the vendoring pipeline. Several of its open boxes were already done when it
+was re-planned: `hs_match()` and `hs_detect()` (R/verbs.R), the literal API
+(`hs_compile(literal = TRUE)`), flags as strings (`hs_flags()`), and
+callback safety (errors caught with `R_tryEval()` and re-raised after the
+scan). The design it carried moved to [design.md](design.md).
 
-- Complete low-level binding of the core Hyperscan API: block / vectored /
-  streaming scans, callbacks with early termination, extended parameters,
-  serialization, database metadata.
-- Self-contained build: vendored Vectorscan 5.4.13 (~8.1 MB, 682 files)
-  compiled to a private static `libhs` at install time, with system-lib and
-  stub fallbacks for development.
-- Good engineering hygiene for its age: typed error conditions, external
-  pointers with C finalizers, roxygen docs, pkgdown config, two vignettes —
-  including an honest benchmark vignette that shows where Vectorscan does
-  *not* win.
+Decisions taken with the re-plan, recorded in the design:
 
-**Gaps**
+- **r-universe first** ([D2](design.md#12-decisions)): 0.1.0 is ready when
+  it can go on r-universe; CRAN build-time tuning, the libhs CI cache and
+  the CRAN checklist move after 0.1.0.
+- **Architecture policy** ([D4](design.md#12-decisions)): configure fails
+  on unsupported targets (Wasm among them) with a clear message; stubs stay
+  for development only.
+- **Vectorscan 5.4.14 with `BH (>= 1.93.0-1)`**
+  ([D5](design.md#12-decisions)), keeping patch 0005, now reported upstream
+  as VectorCamp/vectorscan#451.
+- **Build parallelism from `MAKEFLAGS`** ([D6](design.md#12-decisions)).
+- **Raw inputs of 4 GiB or more are refused, not truncated**
+  ([D7](design.md#12-decisions)).
+- **Deferred to 0.2.0 or later** ([§11](design.md#11-after-010)):
+  character-offset conversion; all of the old Stage 3 (performance) and
+  Stage 5 (ecosystem); CRAN build-time tuning, the libhs CI cache and the
+  CRAN checklist; Windows arm64 and Wasm support.
 
-- The API is C-shaped, not R-shaped. `hs_scan()` takes *one* string and
-  returns byte offsets. The dominant R idiom — "match patterns against a
-  character vector, give me back which elements matched what text" — is not
-  expressible without a manual loop in R.
-- No matched-text extraction; users get offsets and must slice bytes
-  themselves (and offsets are byte offsets, undocumented for UTF-8).
-- Thin test suite (~130 lines) with no coverage of serialization round-trips,
-  stream edge cases, UTF-8, large inputs, error paths in native code, or
-  callback misbehavior (errors thrown inside callbacks).
-- CI (since 2026-09-26) checks the bundled build on Linux, macOS and Windows,
-  in CRAN-like containers, and under ASan, UBSan, valgrind, LTO, gctorture
-  and rchk. The system-library and stub build modes are not exercised yet.
-- Not on CRAN. Ragel and Boost are no longer build requirements and the
-  source tarball is 1.25 MB; build time is the main remaining risk (see
-  Stage 4).
+CI: quick by default. Stages 1 and 2 are `full` because they change the
+build of the vendored library; Stages 5 to 7 are always `full`. The quick
+profile's gctorture runs at r-actions' default `quick-step` (500) under a
+10-minute budget; its last measured test step took 3.4 minutes. Nothing
+else was tuned.
 
-**Positioning: why this package deserves to exist**
+## Stages
 
-R's regex options — TRE/PCRE (base), ICU (`stringi`/`stringr`), RE2 (`re2`),
-Oniguruma (`ore`) — all match *one pattern per pass*. `AhoCorasickTrie` does
-multi-pattern matching but literals only. Nothing in the ecosystem compiles
-thousands of regexes into a single automaton and walks the input once.
+<!-- markdownlint-disable MD013 -->
+| Stage | Title | CI | Issue | Pull request | Done |
+| --- | --- | --- | --- | --- | --- |
+| 0 | [Identity](#stage-0--identity) | quick | [#42](https://github.com/pedrobtz/vectorscan/issues/42) | | |
+| 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | | |
+| 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | | |
+| 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | | |
+| 4 | [Assurance](#stage-4--assurance) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |
+| 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
+| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
+| 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
+<!-- markdownlint-enable MD013 -->
 
-That is Vectorscan's structural advantage, and it maps to concrete R user
-pain:
+## Stage 0 — Identity
 
-- **Security / log analytics**: secret & PII scanning, IOC matching, SIEM
-  rule sets over log corpora (the benchmark vignette already leans this way).
-- **Data cleaning at scale**: "flag every row matching any of these 5,000
-  patterns" — today an O(patterns × rows) `grepl()` loop.
-- **Bioinformatics / text mining**: motif and dictionary scanning over large
-  sequences and corpora, streaming over files too big for memory.
+**Issue.** [#42](https://github.com/pedrobtz/vectorscan/issues/42),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 
-The strategy in one sentence: **keep the faithful low-level `hs_*` layer,
-and win adoption with a vectorized, stringr-flavored high-level layer on top
-of it** — then make the package installable everywhere (CRAN) and prove the
-performance story with reproducible benchmarks.
+**CI.** `quick`: documentation and CI configuration only, labelled
+`ci:minimal`.
 
----
+**Goal.** The package follows the portfolio conventions: its design,
+roadmap and assurance file are in `.agents/`, its CI is gated and
+labelled, and the v0.1.0 issue tracks one sub-issue per stage.
 
-## Stage 1 — Foundation: hygiene, CI, and test depth
+**Work.**
 
-*Goal: a repo a stranger can trust and contribute to. Everything later
-builds on this.*
+- `.agents/design.md` recording the existing design and the 2026-12-25
+  decisions; this roadmap replacing the top-level `roadmap.md` (moved with
+  `git mv`, so its history stays).
+- The eight stage issues as sub-issues of #18, labelled `stage`; #18 on the
+  First releases board.
+- `CLAUDE.md` with the `<!-- r-skills: shared-rules -->` marker, keeping
+  only what is specific to this package.
+- `.agents/assurance.md` (kinds `compiled`, `untrusted-input`,
+  `lifecycle`), one `assurance` issue per gap, and the `assurance.yaml`
+  caller with `ungated-jobs: fail`.
+- CI to the shared `ci.md`: `gctorture.yaml` as its own caller (wide step
+  under a 10-minute budget on pull requests, step 100 daily and on
+  dispatch); `profile: auto` and label tests in `R-CMD-check.yaml` and
+  `native-checks.yaml`, whose `paths-ignore` goes; `build-modes.yaml`
+  gated through `changes.yml`; `coverage.yaml` off its v1.15.0 pin, at
+  v1.56.0's commit; the Windows R-devel runner row in the full profile;
+  the `ci:docs` label beside `full-ci` and `ci:minimal`.
+- `.Rbuildignore` with the entries the shared `r-package.md` lists.
 
-- [x] Fix package identity: real maintainer in `DESCRIPTION`, correct
-      `URL`/`BugReports` (repo is `pedrobtz/vectorscan`), align `_pkgdown.yml`
-      URL.
-- [x] Add `.gitignore` / clean tree: remove committed `src/*.o`,
-      `src/vectorscan.so`, `src/vendor/vectorscan-install/`,
-      `vignettes/*.html`; verify `.Rbuildignore` covers dev-only files
-      (`roadmap.md`, `CLAUDE.md`, `_pkgdown.yml`, `.github/`).
-- [ ] GitHub Actions CI matrix:
-      - [x] `R CMD check` on Linux / macOS / Windows with the **bundled**
-        build, via pedrobtz/r-actions (only cmake is needed now), plus the
-        clang23, ubuntu-clang and ubuntu-gcc16 containers.
-      - [x] One Linux job with `VECTORSCAN_USE_SYSTEM=true`.
-      - [x] One job with `VECTORSCAN_ALLOW_STUBS=true` to keep the stub path
-        compiling and the `hs_available()` gating honest. Both are in
-        `build-modes.yaml` (system: Ubuntu's `libhyperscan-dev`).
-      - [ ] Cache the compiled `libhs` between runs (the bundled build is the
-        slow step).
-- [x] Memory-safety CI (`native-checks.yaml`: ASan containers running
-      `tools/sanitizer-exercise.R`, UBSan, valgrind, LTO, gctorture, rchk).
-      Its first run found a use-after-free in the compile error path and a
-      read past the end of the input in Vectorscan itself (patch 0005, #4).
-      Original item: ASAN/UBSAN job (rocker `r-devel-san` or rhub2
-      actions), valgrind spot-checks. External-pointer packages live and die
-      by this.
-- [x] Test-suite expansion (target: every exported function, every typed
-      error class). Done 2026-09-26: 49 tests, 187 expectations across
-      serialization, streams, callbacks, inputs and validation. It found that
-      deserialization lost the mode and the SOM flags (fixed). Callback
-      errors are caught with `R_tryEval()` and re-raised after the scan, so
-      no longjmp crosses Vectorscan; the ASan job exercises that path.
-      - serialization: round-trip equivalence, `hs_save()`/`hs_load()`,
-        corrupt-bytes error path, cross-mode deserialization.
-      - streams: matches spanning chunk boundaries, matches reported at
-        `hs_stream_close()`, scanning a closed stream, stream outliving its
-        database (GC/finalizer ordering).
-      - callbacks: R error thrown inside a callback mid-scan (longjmp through
-        the C frame — verify no leak/corruption; if unsafe, fix in Stage 2
-        with `R_UnwindProtect`).
-      - inputs: empty strings, embedded NULs via raw vectors, non-ASCII
-        UTF-8, very large inputs, all `hs_ext()` parameters actually
-        affecting matches.
-      - validation: one test per `stop_vectorscan()` class.
-- [x] Coverage reporting (`covr` via pedrobtz/r-actions, badge committed to
-      `.github/badges/coverage.svg`; no codecov).
-- [x] `README` badges (R-CMD-check, native-checks, coverage; add
-      r-universe once live).
+**Tests.**
 
-*Exit criteria: green matrix CI, clean sanitizer run, coverage meaningfully
-tracked, no placeholder metadata.*
+- `.agents/assurance.md`: the r-actions assurance check (file and gating
+  steps), run locally and in CI, in `assurance.yaml`.
 
-## Stage 2 — The R-native API: make it feel like R
+**Exit criteria.**
 
-*Goal: an R user who knows `stringr` is productive in five minutes. This
-stage is the adoption driver — prioritize it over everything except safety.*
+- `assurance.yaml` is green on the pull request, with 0 problems and 0
+  ungated jobs.
+- Every stage below has exactly one sub-issue of #18 with the same title,
+  in order, linked from this file.
+- #18 is on the First releases board, `Stage` `Building`, `r-universe`
+  `no`.
+- The pull request's checks pass or are skipped as `ci:minimal` intends:
+  one quick R CMD check, coverage, vendor and assurance run.
 
-**Vectorized scanning (the centerpiece)**
+**Design.** [§1](design.md#1-purpose) to [§13](design.md#13-open-questions)
+are recorded, not changed.
 
-- [x] `hs_match(db, x)` — scan a character vector, return a tidy data frame:
-      `input` (element index), `id`/`pattern`, `from`, `to`, `match`
-      (extracted text). Implemented in C: loop over elements reusing one
-      scratch, no per-element R overhead.
-- [x] `hs_detect(db, x)` — `grepl()` at scale: logical vector ("any pattern
-      hit?") plus a variant returning per-pattern results (element × pattern
-      logical matrix or list-column).
-- [x] `hs_count(db, x)` — match counts per element (respecting
-      `HS_FLAG_SINGLEMATCH` semantics where set).
-- [x] `hs_extract(db, x)` — matched substrings; auto-enable
-      `HS_FLAG_SOM_LEFTMOST` when needed (with a documented opt-out, since
-      SOM costs compile-time/state).
+## Stage 1 — Build health
 
-*Done 2026-09-26: the four verbs scan in C (`vctrsn_hs_scan_many`, one
-scratch per call); `hs_detect()` stops each element at its first match.
-`hs_extract()` returns a list per element, like `stringr::str_extract_all()`.
-Matched text is sliced in R, which is the next thing to move to C if
-profiling says so (Stage 3).*
+**Issue.** [#43](https://github.com/pedrobtz/vectorscan/issues/43),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 
-**Ergonomics**
+**CI.** `full — changes the build of the vendored library and configure's
+platform handling; the sanitizers, valgrind and rchk must see it`.
 
-- [x] Named patterns: accept a named character vector or a data frame of
-      rules (`pattern`, `id`, `flags`, ext columns) in `hs_compile()`; carry
-      names through to match output. This is how real rule sets (secret
-      scanners, IOC feeds) arrive.
-- [x] One-call convenience: `hs_compile()` on a bare character vector without
-      pre-creating a database (`hs_database()` becomes optional plumbing).
-- [ ] Literal API: bind `hs_compile_lit_multi()` for massive literal
-      dictionaries (no regex escaping footguns, faster compiles).
-- [ ] Encoding correctness: document byte vs character offsets; provide
-      character-offset conversion for UTF-8 inputs (or return both).
-- [ ] Callback safety: wrap callback invocation with `R_UnwindProtect` so an
-      error inside an R callback cannot leak scratch/stream state.
-- [ ] Flag ergonomics: accept flag names as strings
-      (`flags = c("caseless", "som_leftmost")`) alongside integer constants.
-- [ ] Richer `print.hs_database`: pattern count, mode, database size.
+**Goal.** Every check on main builds the package: rchk analyses the C
+layer, the gcc16 container has no significant-warnings WARNING, and
+configure refuses unsupported platforms instead of building stubs.
 
-**Deliverable docs**
+**Work.**
 
-- [ ] Rewrite the "Getting started" vignette around the vectorized verbs;
-      relegate the low-level `hs_*` C-shaped API to a "low-level interface"
-      section/vignette.
+- rchk ([#27](https://github.com/pedrobtz/vectorscan/issues/27)): add
+  `system-packages: cmake` to the `rchk` job in `native-checks.yaml`, and
+  `exclude-objects: link.o` if the analysis is killed with exit 137. Triage
+  its findings.
+- The gcc16 "significant warnings" WARNING: find the source (most likely
+  Vectorscan's own `-Wall -Wextra` against BH 1.93) and fix it with a
+  `tools/patches/vectorscan/` entry, listed in the manifest and
+  `inst/COPYRIGHTS`.
+- Take `-jN` from `MAKEFLAGS`, default 2
+  ([D6](design.md#12-decisions)), in `configure` and `configure.win`.
+- An explicit architecture check in `configure`
+  ([D4](design.md#12-decisions)): fail at install on targets Vectorscan
+  does not support (Wasm, 32-bit), naming the architecture, unless
+  `VECTORSCAN_ALLOW_STUBS` is set.
+- Give the stub build's error a condition class (src/vectorscan.c:12,
+  `unavailable()`), for example `vectorscan_error_unavailable`.
 
-*Exit criteria: a user can replace `grepl(paste(pats, collapse="|"), x)` with
-two lines of vectorscan and get pattern-level attribution, matched text, and
-a 10–100× speedup on large pattern sets.*
+**Tests.**
 
-## Stage 2b — Capture groups
+- rchk: its report on `src/*.c`, run to the end, in `native-checks.yaml`.
+- gcc16 warnings: the `ubuntu-gcc16` container's R CMD check, which fails
+  on the WARNING, in `R-CMD-check.yaml` (full).
+- `MAKEFLAGS`: configure's log names the `-j` it used, with
+  `MAKEFLAGS=-j3` and unset; checked in the `build-modes.yaml` job.
+- Architecture check: configure run with a faked unsupported target
+  (`uname -m` or `R CMD config` overridden to `wasm32`) exits non-zero with
+  the message, and with `VECTORSCAN_ALLOW_STUBS=true` builds the stubs; a
+  `build-modes.yaml` job.
+- Stub error class: the stubs job runs one scan and checks the class,
+  `tests/testthat/test-database.R` ("native stubs fail clearly").
 
-*Goal: turn text into columns with one regex, at least 10× faster than
-`utils::strcapture()`. The motivating case is reading a log file into a data
-frame (timestamp, level, location, text).*
+**Exit criteria.**
 
-M0 (done 2026-09-26) measured where base R's time goes. On 1M log lines,
-`strcapture()` takes 12.5 s, but PCRE2 matches the same lines in 0.23 s: the
-rest is building R objects. A C loop over PCRE2 with JIT that writes the
-columns directly takes 0.13 s. Chimera was 7.5× slower than that when every
-line matches, so `hs_capture()` runs on PCRE2 directly (preferably the one R
-uses), with Vectorscan as our own prefilter for rule sets. Plan and numbers:
-`.agents/capture-groups.md`.
+- A full-profile run is green on the pull request, rchk included, with
+  its findings triaged and `fail-on-findings` decided.
+- The gcc16 container's check has no WARNING.
+- Each test above exists, compares against its oracle and was seen to
+  fail before the change.
+- `.agents/assurance.md`'s rchk row is `done`, and #27 is closed.
 
-- [x] M0 Benchmark gate: base R, PCRE2 + JIT and Chimera on 1M lines
-      (`tools/bench-capture/`).
-- [x] M1 PCRE2 in the build: system PCRE2 (Rtools, `pkg-config`) or a
-      vendored 10.48 fallback with hidden symbols; a build-modes job for the
-      symbol-collision setting.
-- [x] M2 C capture loop: columns filled in place; differential test against
-      `regexec(perl = TRUE)`; sanitizers clean.
-- [x] M3 R API: `hs_capture(pattern, x, proto)` like `strcapture()`, at least
-      10× faster; docs, a "Parsing logs" article, benchmarks.
-- [x] M4 Vectorscan prefilter and rule sets: route lines to formats with
-      `hs_match()`, capture with PCRE2.
-- [x] M5 Hardening: match and depth limits, invalid UTF-8, JIT fallback.
+**Design.** [§8](design.md#8-build-and-native-code),
+[§9](design.md#9-platforms).
 
-*Exit criteria: `hs_capture()` on all platforms, sanitizer-clean, identical
-to `strcapture()` on its tests and at least 10× faster.*
+## Stage 2 — Vectorscan 5.4.14
 
-## Stage 3 — Performance, parallelism, and scale
+**Issue.** [#44](https://github.com/pedrobtz/vectorscan/issues/44),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 
-*Goal: own the "fast" claim with receipts, and handle data that doesn't fit
-in memory.*
+**CI.** `full — a vendored library update: sanitizers, valgrind, rchk and
+every platform leg`.
 
-- [ ] Scratch management for parallelism: expose `hs_scratch_clone()`
-      semantics so databases can be shared across threads/processes; document
-      (and test) the one-scratch-per-thread rule.
-- [ ] Parallel vectorized scan: optional OpenMP (or thread pool) over
-      elements in `hs_match()`/`hs_detect()` — Vectorscan scans are
-      callback-driven C, so true parallelism is feasible when no R callback
-      is involved.
-- [ ] File/connection streaming helpers: `hs_scan_file(db, path, chunk_size)`
-      built on the streaming API — scan multi-GB logs without loading them;
-      line-number attribution for matches.
-- [ ] Database caching: pattern-set hashing + `hs_serialize()` to skip
-      recompilation of large rule sets across sessions (compiles of 10k+
-      patterns are expensive).
-- [ ] Benchmark vignette v2: add `stringi` and `re2` (not just base R),
-      scaling curves (patterns × corpus size), compile-time vs scan-time
-      breakdown, memory footprint; publish results on the pkgdown site.
-- [ ] Micro-optimizations informed by profiling: match-buffer growth policy,
-      avoiding `enc2utf8()` copies for already-UTF-8 vectors, ALTREP-aware
-      string access.
+**Goal.** The bundled Vectorscan is 5.4.14, built against Boost from
+`BH (>= 1.93.0-1)`, with the smallest set of local patches.
 
-*Exit criteria: published, reproducible benchmarks showing the crossover
-points vs base R / stringi / re2; multi-GB file scanning works in bounded
-memory.*
+**Work.**
 
-## Stage 4 — Distribution: CRAN and beyond
+- Update the manifest to 5.4.14 and re-run `tools/vendor/fetch`
+  ([#19](https://github.com/pedrobtz/vectorscan/issues/19)); re-check each
+  patch; update `inst/COPYRIGHTS`, `src/vendor/README.md`, `CLAUDE.md` and
+  `NEWS.md`.
+- `LinkingTo: BH (>= 1.93.0-1)` ([D5](design.md#12-decisions)).
+- Drop patch 0003 if upstream #412 covers it; keep patch 0005, reported
+  upstream as VectorCamp/vectorscan#451, and point #4 at it.
+- Check that the `HS_*` constants in `R/constants.R` still match `hs.h`.
 
-*Goal: `install.packages("vectorscan")` works everywhere R runs. This is the
-hardest stage; start de-risking it early.*
+**Tests.**
 
-Known blockers and their mitigations:
+- Upstream #420 (libc++ 22+ with Boost before 1.92): `[^A-Za-z]` compiled
+  with `HS_FLAG_UTF8` does not match `"a"`, and matches `"1"`, in
+  `tests/testthat/test-inputs.R`.
+- The vendored tree: `tools/vendor/verify`, in `vendor.yaml`.
+- Patch 0005 still needed: the ASan exerciser's stream scan of 1,000 `x`
+  for `foo.*bar`, in `tools/sanitizer-exercise.R`.
+- Constants: each `HS_FLAG_*` and `HS_MODE_*` equals the value parsed from
+  the bundled `hs_common.h`/`hs_compile.h`, in
+  `tests/testthat/test-parity.R`.
 
-- [x] **Ragel**: not present on CRAN build machines. Pre-generate the ragel
-      outputs (`.rl` → `.cpp`) and vendor the generated sources, dropping
-      ragel from `SystemRequirements` entirely.
-- [x] **Boost headers**: avoid requiring a system Boost. Options, in order of
-      preference: (a) point the CMake build at the `BH` package's headers via
-      `LinkingTo: BH` + `BOOST_ROOT`; (b) vendor the small subset of Boost
-      headers Vectorscan actually uses.
-- [x] **Tarball size**: 1.25 MB compressed (773 files) with Vectorscan
-      5.4.13, measured 2026-09-26 -- well under the ceiling, no pruning
-      needed. Original item: measure the compressed source tarball; prune the
-      vendored tree further (per-arch SIMD sources for platforms CRAN doesn't
-      ship, cmake scaffolding). CRAN's informal ceiling is ~5 MB — request an
-      exception with justification if pruning can't get there.
-- [ ] **Build time**: CRAN checks time out; tune the bundled build (single
-      target, `-j2`, `FAT_RUNTIME=OFF` with baseline SIMD) and measure on the
-      slowest platform. Measured in CI on 2026-09-26: a single install with
-      the x86-64 fat runtime at `-j2` takes about 5 min; a full R CMD check
-      (two builds, `-j4`) 8 min on macOS, 11-17 min on Linux and 20 min on
-      Windows. Windows and Intel macOS already build without the fat runtime.
-- [ ] **Architecture coverage**: verify builds on CRAN's actual fleet —
-      x86-64 Linux/Windows (ucrt), macOS x86-64 + arm64 (NEON path). CI
-      covers x86-64 Linux and Windows and arm64 macOS; Intel macOS is not
-      exercised. Also and
-      decide behavior on unsupported arches (fail at install vs stub build —
-      CRAN will not accept a package whose examples/tests all skip, so
-      unsupported-arch policy must be explicit).
-- [ ] **Interim channel**: publish on r-universe now (`pedrobtz.r-universe.dev`)
-      for binary installs and continuous checks before CRAN is feasible.
-- [ ] CRAN submission checklist: `cran-comments.md`, win-builder + mac-builder
-      runs, rhub2 sweep, `Additional_repositories`/`SystemRequirements`
-      accuracy, reverse-dependency-free first release.
-- [x] Vendored-source upgrade policy: `tools/vendor/` (manifest pinned by
-      commit and sha256, keep list, patches in `tools/patches/`, `verify`),
-      the `vendor` guard and the `vendor-upstream` release watcher; updated to
-      5.4.13. Original item: Define the vendored-source upgrade policy: script the sync from
-      upstream (`tools/update-vendor.sh`), record the upstream commit, track
-      Vectorscan releases (5.4.x → current) and CVEs.
+**Exit criteria.**
 
-*Exit criteria: on CRAN (or documented, dated plan for the remaining
-blockers), with r-universe binaries available meanwhile.*
+- `hs_version()` reports 5.4.14 and `vendor.yaml` is green.
+- A full-profile run is green on the pull request.
+- Each test above exists, compares against its oracle and was seen to
+  fail (the #420 test against a build with an older Boost, or by
+  inverting its expectation once).
+- #19 is closed.
 
-## Stage 5 — Ecosystem integration and community
+**Design.** [§8](design.md#8-build-and-native-code),
+[D5](design.md#12-decisions).
 
-*Goal: be the obvious answer when someone asks "how do I match 10,000
-patterns fast in R?"*
+## Stage 3 — API finish
 
-- [ ] Use-case vignettes / pkgdown articles, each targeting a searchable
-      problem:
-      - "Scanning logs for secrets and PII" (expand the benchmark vignette's
-        rule set into a worked example).
-      - "Matching IOC / threat-intel feeds against network logs."
-      - "Dictionary and motif scanning for text mining / bioinformatics."
-- [ ] Interop sugar: examples (not hard dependencies) for `data.table`,
-      `dplyr`/`tidyr` list-column workflows, and `arrow`/duckdb pipelines
-      feeding `hs_scan_file()`.
-- [x] Evaluate a **Chimera** add-on (Hyperscan's PCRE hybrid): measured
-      2026-09-26 and not chosen. PCRE2 with JIT is 7.5× faster for capture
-      groups when every line matches (Stage 2b). Revisit if Vectorscan 5.5
-      moves Chimera to PCRE2.
-- [ ] Community scaffolding: `CONTRIBUTING.md`, issue templates, `NEWS.md`
-      discipline per release, lifecycle badges.
-- [ ] Announce: r-universe listing, R Weekly submission, a blog post built
-      around the benchmark story, rOpenSci soft-review consideration.
-- [ ] Track adoption: CRAN downloads, GitHub issues by theme — feed back into
-      roadmap re-prioritization.
+**Issue.** [#45](https://github.com/pedrobtz/vectorscan/issues/45),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 
-*Exit criteria: organic issues/questions arriving from real users; the
-package appears in search results for its target problems.*
+**CI.** `quick`.
 
----
+**Goal.** A new user starts from the verbs: the Get started vignette is
+built around them, and printing a database says what it holds.
 
-## Sequencing and priorities
+**Work.**
 
-```
-Stage 1 (foundation)  ──►  Stage 2 (R-native API)  ──►  Stage 3 (performance)
-        │                                                      │
-        └────────────►  Stage 4 (CRAN de-risking: start early, land late)
-                                                               │
-                                                Stage 5 (ecosystem) ◄┘
-```
+- Rewrite the Get started vignette (`vignettes/vectorscan.Rmd`) around
+  `hs_detect()`, `hs_count()`, `hs_match()`, `hs_extract()` and
+  `hs_capture()`, with the low-level `hs_*` interface in a closing
+  section (the `pkg-docs` skill).
+- A richer `print.hs_database()` (R/database.R:55): pattern count, mode,
+  whether it is compiled, and the database size in bytes.
 
-- Stages 1 → 2 are strictly ordered: don't build the high-level API on an
-  untested native layer.
-- Stage 4's de-risking spikes (ragel pre-generation, BH headers, tarball
-  size measurement) should start during Stage 2 — if CRAN turns out to be
-  impossible in the current shape, that changes vendoring decisions early.
-- The single highest-leverage item in the whole plan is **`hs_match()` /
-  `hs_detect()` over character vectors** (Stage 2). Without it the package
-  is a niche C binding; with it, it answers a question thousands of R users
-  actually have.
+**Tests.**
 
-## Risks
+- `print.hs_database()`: snapshots of an empty, a compiled and a
+  deserialised database, in `tests/testthat/test-database.R`; the size in
+  the output equals `hs_database_size()`.
+- Vignette: R CMD check builds it with every chunk evaluated (quick
+  profile).
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| CRAN rejects the vendored build (size/time/toolchain) | No mainstream distribution | Stage 4 spikes early; r-universe as interim channel |
-| Callback longjmp corrupts native state | Crashes, memory bugs | Stage 1 tests + Stage 2 `R_UnwindProtect` |
-| Upstream Vectorscan divergence / CVEs | Stale, vulnerable vendored code | Scripted vendor sync + release tracking (Stage 4) |
-| SIMD portability (new arches, old x86) | Install failures | Explicit arch policy + CI matrix (Stages 1, 4) |
-| Single-maintainer bus factor | Stalled project | Community scaffolding (Stage 5), rOpenSci review |
+**Exit criteria.**
+
+- The quick profile is green on the pull request.
+- The print snapshots exist and were seen to fail before the change.
+- `pkgdown::check_pkgdown()` passes.
+
+**Design.** [§3](design.md#3-api).
+
+## Stage 4 — Assurance
+
+**Issue.** [#46](https://github.com/pedrobtz/vectorscan/issues/46),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`. The stream fix (#26) changes a handle, so dispatch
+gctorture at step 100 on the branch before merging it.
+
+**Goal.** Every row of `.agents/assurance.md` for the kinds `compiled`,
+`untrusted-input` and `lifecycle` is filled, and the required checks are
+wired.
+
+**Work.**
+
+- Wire `alloc-failure.yml`
+  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)), and fix the
+  `R_Realloc()` in the match callback (src/vectorscan.c:272), which can
+  longjmp through `hs_scan()`: collect into `malloc()`ed buffers with a
+  failure flag, as `vctrsn_hs_scan_many()` does.
+- Wire `analyzers.yml`
+  ([#28](https://github.com/pedrobtz/vectorscan/issues/28)).
+- C tests outside R and `mutation.yml` over them
+  ([#30](https://github.com/pedrobtz/vectorscan/issues/30)).
+- `fuzz.yml` with harnesses that carry an oracle, and a `reach-floor`
+  ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
+  [#32](https://github.com/pedrobtz/vectorscan/issues/32)).
+- Fix the stream left on a freed database after a recompile
+  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)).
+- Refuse raw inputs of 4 GiB or more instead of truncating them
+  (src/vectorscan.c:493, 513, 564;
+  [#36](https://github.com/pedrobtz/vectorscan/issues/36)), and the
+  Limits row that goes with it.
+- Decide and implement invalid UTF-8 under `HS_FLAG_UTF8`
+  ([#35](https://github.com/pedrobtz/vectorscan/issues/35),
+  [§13](design.md#13-open-questions)).
+- The remaining oracle gaps: #33, #34, #37, #38, #39, #40 and #41.
+- Read the mutation survivors and the fuzz-reach and native-coverage gap
+  lists, and file the ones that are missing oracles.
+
+**Tests.** One per gap issue, as each issue names it:
+
+- vectored scans: block scan of the concatenation, `test-inputs.R` (#33);
+- damaged serialized databases: exhaustive truncation and byte changes,
+  `test-serialize.R` (#34);
+- invalid UTF-8: `validUTF8()`, `test-inputs.R` and `test-capture-rules.R`
+  (#35);
+- 4 GiB: `2^32 - 2`, `2^32 - 1`, `2^32` bytes behind an opt-in variable,
+  `test-inputs.R` (#36);
+- `hs_load()` count: the file-size boundary and either side,
+  `test-serialize.R` (#37);
+- PCRE2 limits: the smallest passing limit and one below, per engine,
+  `test-capture-hardening.R` (#38);
+- `hs_ext()`: `2^53` and the next double, `test-ext.R` (#39);
+- SOM horizon: `2^16 - 1`, `2^16`, `2^16 + 1` with
+  `HS_MODE_SOM_HORIZON_SMALL`, `test-stream.R` (#40);
+- handles: state-transition tests, `test-lifecycle.R` (#41);
+- stream after recompile: the original database's match, after `gc()`,
+  `test-stream.R` and the ASan exerciser (#26);
+- alloc-failure: a scan after a failed allocation returns the right
+  matches, `alloc-failure.yml` (#29).
+
+**Exit criteria.**
+
+- `assurance.yaml` is green, and every `gap #<issue>` in
+  `.agents/assurance.md` is closed or moved under "After 0.1.0" here with
+  a reason.
+- `alloc-failure`, `analyzers`, `mutation` and `fuzz` run from
+  `.github/workflows/`, and their rows are `done`.
+- Each test above exists, compares against its oracle and was seen to
+  fail.
+- A step-100 gctorture run dispatched on the branch is green before the
+  #26 fix merges.
+
+**Design.** [§4](design.md#4-objects-and-their-lifetimes),
+[§5](design.md#5-matching-semantics), [§6](design.md#6-serialised-formats),
+[§10](design.md#10-oracles).
+
+## Stage 5 — Full CI
+
+**Issue.** [#47](https://github.com/pedrobtz/vectorscan/issues/47),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The full r-actions profile is green on main's code: valgrind,
+ASan, every platform leg (Windows R-devel included), `nosuggests`,
+`nold`, cran-special, and gctorture at step 100.
+
+**Work.**
+
+- Run the full profile (`full-ci` label) and fix everything it finds,
+  with any open `gctorture` issue the scheduled run filed.
+- Dispatch gctorture at step 100 on the branch and fix what it finds.
+
+**Tests.**
+
+- The full profile itself: R-CMD-check, native-checks, build-modes and
+  gctorture at step 100, on the pull request and on the merge commit.
+
+**Exit criteria.**
+
+- A full-profile run is green on the pull request, a dispatched one is
+  green on the merge commit, and a dispatched step-100 gctorture run is
+  green on the pull request's last commit.
+
+**Design.** None; this stage checks the whole package.
+
+## Stage 6 — v0.1.0 readiness
+
+**Issue.** [#48](https://github.com/pedrobtz/vectorscan/issues/48),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The package is versioned and documented as 0.1.0, ready for
+r-universe.
+
+**Work.**
+
+- `Version: 0.1.0` and the matching `NEWS.md` heading.
+- `cran-comments.md` listing the r-actions CI legs as test environments,
+  kept for the later CRAN submission.
+- `urlchecker::url_check()` and `spelling::spell_check_package()` clean.
+- `SystemRequirements` and the README's installation section say what
+  [§9](design.md#9-platforms) decides.
+
+**Tests.**
+
+- URLs and spelling: the two checks above, run in the pull request.
+- Release metadata: R CMD check `--as-cran` in the full profile.
+
+**Exit criteria.**
+
+- A full-profile r-actions run is green on the merge commit.
+- `urlchecker` and `spelling` report nothing.
+
+**Design.** [D2](design.md#12-decisions).
+
+## Stage 7 — Review
+
+**Issue.** [#49](https://github.com/pedrobtz/vectorscan/issues/49),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `full`, always.
+
+**Goal.** The release candidate is reviewed twice, and what the reviews
+find is fixed.
+
+**Work.**
+
+1. Critical review: the `pkg-critical-review` skill (code, tests and
+   style). Its blocking and required findings become sub-issues of #49,
+   fixed together in one pull request that closes each of them.
+2. CRAN review: the `pkg-cran-review` skill, after those fixes, with every
+   FAIL and WARN resolved.
+
+**Tests.**
+
+- Each finding's fix carries the test the finding names, with its oracle.
+
+**Exit criteria.**
+
+- Every blocking and required review issue is closed, the
+  `pkg-cran-review` table is clean, and `NEWS.md` reflects any
+  user-visible fix.
+- A full-profile run is green on the default branch, whose head becomes
+  the release commit.
+- The review skills close #49; then `pkg-universe` puts 0.1.0 on
+  r-universe.
+
+**Design.** None.
+
+## After 0.1.0
+
+- [§11](design.md#11-after-010): character-offset conversion; performance
+  and scale (the old Stage 3); ecosystem (the old Stage 5); CRAN build-time
+  tuning, the libhs CI cache and the CRAN checklist; Windows arm64 and Wasm
+  support. Deferred by the 2026-12-25 re-plan, because 0.1.0 goes to
+  r-universe first and none of them changes what 0.1.0 does.
+
+## Blocking open questions
+
+None. The open question in [§13](design.md#13-open-questions) is settled
+inside Stage 4.

@@ -4,7 +4,6 @@
 ^docs$
 ^pkgdown$
 ^CLAUDE\.md$
-^roadmap\.md$
 ^src/vendor/vectorscan-install$
 ^vectorscan\.Rproj$
 ^\.Rproj\.user$
@@ -14,3 +13,6 @@
 ^\.agents$
 ^src/vendor/pcre2-install$
 ^vignettes/articles$
+^\.claude$
+^\.superpowers$
+^AGENTS\.md$

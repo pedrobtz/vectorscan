@@ -1,10 +1,10 @@
 on:
   # No `push:`: a pull request already checks its merge with main,
   # and the schedule checks main (r-actions README, "Pushes to main").
+  pull_request:
   schedule:
     - cron: "27 4 * * 6"
   workflow_dispatch:
-  pull_request:
 
 name: coverage
 
@@ -17,6 +17,6 @@ jobs:
     # Pinned to a commit, not to @v1: this job runs with a repository write
     # token, and a tag is mutable. Update deliberately, with the tag it
     # corresponds to.
-    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@68c22c173f9ddbb7e51284fe230053174e941afc # v1.15.0
+    uses: pedrobtz/r-actions/.github/workflows/coverage.yml@45cfa07adfc8f1a981df10c8c7006e14fa931cf1 # v1.56.0
     permissions:
       contents: write

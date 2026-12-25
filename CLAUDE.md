@@ -1,118 +1,150 @@
 # CLAUDE.md
 
+<!-- markdownlint-disable-next-line MD013 -->
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Shared conventions
+
+<!-- r-skills: shared-rules -->
+
+The portfolio's shared rules (`workflow`, `r-package`, `ci`, `native-code`,
+`correctness`, `assurance`) come from the
+[r-skills](https://github.com/pedrobtz/r-skills) plugin's `rules/`, loaded at
+session start because of the marker above. Never copy them here. Where this
+file and a shared rule disagree, this file wins for this package. Cloud
+sessions do not load the plugin and run without them.
 
 ## What this is
 
-`vectorscan` is an R package providing bindings to
-[Vectorscan](https://github.com/VectorCamp/vectorscan) (the portable fork of
-Intel Hyperscan) for high-performance multi-pattern regex matching. The
-Vectorscan C/C++ source is **vendored** under `src/vendor/vectorscan` (v5.4.13)
-and compiled into a private static `libhs` during package install; the runtime
-machine needs no system Vectorscan.
+`vectorscan` binds [Vectorscan](https://github.com/VectorCamp/vectorscan)
+(the portable fork of Intel Hyperscan) for multi-pattern regex matching
+over large text, and parses text into data frames with PCRE2
+(`hs_capture()`). It has a faithful low-level `hs_*` layer and vectorised
+verbs (`hs_detect()`, `hs_count()`, `hs_match()`, `hs_extract()`) on top.
+Vectorscan and PCRE2 are bundled and built at install; `Imports: methods`
+only.
 
-Never edit files under `src/vendor/vectorscan` by hand: `tools/vendor/verify`
-(run by the `vendor` workflow) fails on any change that did not come from
-`tools/vendor/fetch`. To change the vendored code, add or edit a patch in
-`tools/patches/vectorscan/`, list it in `tools/vendor/manifest.tsv` and
-`inst/COPYRIGHTS`, and re-run `tools/vendor/fetch` (needs network and
-Ragel). See `src/vendor/README.md`.
+[`.agents/design.md`](.agents/design.md) is the specification and outranks
+this file; [`.agents/roadmap.md`](.agents/roadmap.md) orders the work to
+0.1.0, and [`.agents/assurance.md`](.agents/assurance.md) records what
+checks what.
 
-## Common commands
+## Current state
+
+As of 2026-12-25: everything in the design's §3 works and is tested; the
+package is public at 0.0.0.9000 and not yet on r-universe or CRAN. 0.1.0
+goes to r-universe first, CRAN later. rchk has been red on main since
+2026-10-06 (no cmake in its image; roadmap Stage 1). A stream left on a
+freed database after a recompile is
+[#26](https://github.com/pedrobtz/vectorscan/issues/26).
+
+## Versions and dependents
+
+The current version's parent issue is
+[#18](https://github.com/pedrobtz/vectorscan/issues/18) (`v0.1.0`).
+Sibling packages that depend on this one: none.
+
+## Commands
 
 ```sh
-air format .                                # format R code (this repo uses air, not styler)
-Rscript -e "devtools::document()"           # regenerate man/ and NAMESPACE from roxygen
-Rscript -e "devtools::load_all()"           # load for interactive dev
-Rscript -e "devtools::test()"               # run all tests
-Rscript -e "testthat::test_file('tests/testthat/test-database.R')"  # single test file
-Rscript -e "devtools::check()"              # full R CMD check
-Rscript -e "pkgdown::check_pkgdown()"       # validate _pkgdown.yml reference index
+air format .                        # format R code (air, not styler)
+Rscript tools/sanitizer-exercise.R  # the error and unwind paths, base R only
+tools/vendor/verify                 # the vendored tree against its manifest
+tools/vendor/fetch                  # rebuild the vendored tree (network, Ragel)
 ```
 
-Building requires `cmake` (install-time only). Boost headers come from the
-`BH` package (`LinkingTo`); Ragel is optional because the generated parser
-sources are vendored as `src/vendor/vectorscan/src/parser/*.rl.cpp`.
-
-## Build configuration
-
-The `configure` (Unix) / `configure.win` (Windows) scripts decide how to link
-`libhs` and write `src/Makevars`. `src/Makevars` is **generated** — do not hand-
-edit it; edit the configure scripts instead. `cleanup` removes the generated
-`Makevars` and build outputs.
-
-Relevant environment variables (see README "Build Configuration"):
-- `VECTORSCAN_USE_SYSTEM=true` — link an installed `libhs` instead of building
-  the vendored source (faster dev iteration).
-- `VECTORSCAN_INCLUDE_DIR` / `VECTORSCAN_LIB_DIR` — point at a custom install.
-- `VECTORSCAN_BOOST_ROOT` — Boost headers location.
-- `VECTORSCAN_ALLOW_STUBS=true` — build no-op stubs when native Vectorscan is
-  unavailable; **wrapper development only**, scans will not work.
+The bundled build dominates every install (minutes). For R-only work,
+`VECTORSCAN_USE_SYSTEM=true` links an installed `libhs` instead.
 
 ## Architecture
 
 Two layers, bridged by `.Call`:
 
-**R layer (`R/`)** — user-facing API and all input validation. Native code
-assumes inputs are already validated, so keep checks in R.
-- `database.R` — `hs_database()` creates an environment-based handle (`ptr`,
-  `scratch`, `mode`, `pattern_ids`, `pattern_flags`) with S3 class
-  `hs_database`; `hs_compile()` fills in the compiled pointers via `.Call`.
-- `scan.R` / `stream.R` — `hs_scan()`, `hs_scan_vector()`, and the stream
-  lifecycle. All scan entry points share the same dual return contract: a
-  match **data frame** when `callback = NULL`, or the callback invocation
-  **count** (invisibly) when a callback is supplied. Return `TRUE` from a
-  callback to terminate scanning early.
-- `ext.R` — `hs_ext()` extended-parameter objects; `normalize_ext_list()`
-  recycles them to one-per-expression for `hs_compile()`.
-- `serialize.R`, `constants.R` (`HS_*` flags/modes), `errors.R`
-  (`stop_vectorscan()` typed conditions), `utils.R` (validation helpers,
-  `hs_available()`).
+- **R (`R/`)** holds the API and all input validation; native code assumes
+  validated inputs, so keep checks in R. `database.R` makes the
+  environment-based `hs_database` handle (`ptr`, `scratch`, `mode`,
+  `pattern_ids`, `pattern_flags`, `patterns`, `pattern_names`) and
+  `hs_compile()` fills it. `scan.R` and `stream.R` are the low-level scans,
+  `verbs.R` the vectorised verbs, `capture.R` the PCRE2 capture layer,
+  `serialize.R` the byte and file formats, `patterns.R` Hyperscan pattern
+  files, `flags.R` and `constants.R` the flags, `errors.R` the conditions.
+- **C (`src/`)** is a thin wrapper. `vectorscan.c` is compiled with
+  `HAVE_HS` (real bindings) or without it (every entry point a stub that
+  errors). `capture.c` is the PCRE2 loop. `init.c` registers the
+  `vctrsn_*` entry points and must match the `.Call()` names in R.
+  `link.cpp` only forces the C++ linker.
+- **Build.** `configure` / `configure.win` build `libhs` with cmake and
+  write `src/Makevars`, which is generated: edit the configure scripts.
+  `cleanup` removes the outputs. The environment variables are in the
+  design's §8 and the README.
 
-**Native layer (`src/`)** — thin C wrapper over Vectorscan.
-- `vectorscan.c` is compiled twice-over via the `HAVE_HS` macro: with it
-  defined, real bindings; without it, every entry point is a stub that errors
-  (`#ifndef HAVE_HS` block at the top). `configure` sets `-DHAVE_HS`.
-- `hs_database_t`, `hs_scratch_t`, and `hs_stream_t` are held as R external
-  pointers with registered C finalizers — do not free them manually from R.
-- `init.c` registers the `.Call` entry points (all prefixed `vctrsn_`); it must
-  stay in sync with the `.Call(vctrsn_...)` names used in R.
-- `link.cpp` exists only to force the C++ linker (Vectorscan needs libstdc++).
+## Invariants that are easy to break
 
-### Two cross-layer invariants worth knowing
+- **Start offsets need `HS_FLAG_SOM_LEFTMOST`.** `normalize_match_from()`
+  uses the cached `pattern_ids` / `pattern_flags` to report `from = NA` for
+  patterns without it. That is why the handle caches flags, and why
+  `hs_serialize()` attaches them as attributes; dropping them makes `from`
+  come back as `0`.
+- **The `HS_*` constants in `constants.R` mirror `hs.h`.** Change both
+  sides when updating Vectorscan or adding a flag.
+- **No R error may longjmp through Vectorscan's frames.** Callbacks run
+  under `R_tryEval()` and the R wrapper re-raises their error after the
+  scan. Anything else in a match handler must not call R's allocator:
+  `vctrsn_hs_scan_many()` uses `malloc()` and a failure flag. The older
+  collect path's `R_Realloc()` does not yet
+  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)).
+- **Native objects are freed by their finalizers only.** Database,
+  scratch, stream and PCRE2 pointers are external pointers with C
+  finalizers; never free them from R. A stream's pointer protects its
+  database environment.
+- **User-facing errors go through `stop_vectorscan()`** with a specific
+  `class` (`vectorscan_error_mode`, ...), never bare `stop()`; native
+  errors are raised by R functions so they carry a class per error code.
 
-1. **`HS_FLAG_SOM_LEFTMOST` and match `from`.** Vectorscan only reports a real
-   start-of-match offset when a pattern was compiled with `HS_FLAG_SOM_LEFTMOST`.
-   `normalize_match_from()` in `scan.R` uses the stored `pattern_ids` /
-   `pattern_flags` to set `from = NA` for any match whose pattern lacked that
-   flag. This is why the database handle caches the per-pattern flags.
+## Testing
 
-2. **Flag/mode constants are mirrored.** The `HS_*` integer values in
-   `constants.R` must match Vectorscan's `hs.h`. When updating the vendored
-   source or adding a flag, change both sides.
-
-## Testing notes
-
-- testthat edition 3 (`Config/testthat/edition: 3`); snapshot tests live in
-  `tests/testthat/_snaps/`.
-- Tests and examples gate real scanning on `hs_available()`, so they pass even
-  in a stub build. When adding tests that exercise native scanning, guard them
-  the same way (or `skip_if_not(hs_available())`).
+- Tests and examples gate native scanning on `hs_available()`, so a stub
+  build passes; guard new native tests with `skip_if_not(hs_available())`.
+  The capture tests skip without PCRE2.
+- The oracles are base R: `grepl()` for the verbs, `utils::strcapture()`
+  and `regexec(perl = TRUE)` for capture groups, the PCRE2 interpreter for
+  its JIT, round trips for serialisation. `.agents/assurance.md` lists
+  them and the gaps.
+- `tools/sanitizer-exercise.R` is run by the ASan containers rather than
+  testthat: it uses base R only.
 
 ## Continuous integration
 
-Main is checked weekly: `R-CMD-check.yaml`, `coverage.yaml`,
-`build-modes.yaml`, `native-checks.yaml`, `vendor-upstream.yaml`,
-`vendor.yaml` run on Saturdays between 04:22 and 04:47 UTC, five minutes
-apart, in the package's own slot of the portfolio's weekend window. The
-`schedule:` triggers were removed on 2026-11-15, while the repository was
-private and Actions minutes were metered, and restored on 2026-12-22 now
-that it is public.
+Shared r-actions callers: `R-CMD-check.yaml` (with a Windows R-devel row in
+the full profile), `native-checks.yaml` (sanitizers, valgrind, lto, rchk,
+cran-special), `gctorture.yaml` (wide step under a 10-minute budget on pull
+requests; step 100 daily at 04:52 UTC and on dispatch), `coverage.yaml`
+(pinned to a commit, as it holds a write token), `assurance.yaml`,
+`vendor.yaml`, `vendor-upstream.yaml` and `pkgdown.yaml`. Each check
+builds `libhs`, so R-CMD-check, the sanitizers, gctorture and pkgdown pass
+`VECTORSCAN_BUILD_JOBS=4`.
 
-## Conventions
+The package's own workflow is `build-modes.yaml`: the system-`libhs`, stub
+and two PCRE2 builds that R-CMD-check does not reach, gated through
+`changes.yml`. It uses plain r-lib steps because the system job needs apt
+packages.
 
-- roxygen2 with markdown (`Roxygen: list(markdown = TRUE)`); edit roxygen
-  comments in `R/`, never `man/*.Rd` or `NAMESPACE` directly — run
-  `devtools::document()`.
-- User-facing errors go through `stop_vectorscan()` with a specific condition
-  `class` (e.g. `vectorscan_error_mode`), not bare `stop()`.
+The weekly runs are on Saturdays from 04:22 to 04:47 UTC, five minutes
+apart, in the package's slot. Roadmap Stages 1 and 2 are `full`, because
+they change the vendored build.
+
+## Vendored native code
+
+- **Vectorscan 5.4.13** (BSD-3-Clause) in `src/vendor/vectorscan`, pinned
+  by tag, commit and archive checksum in `tools/vendor/manifest.tsv`.
+  Patches in `tools/patches/vectorscan/`: 0001 Ragel optional, 0002
+  HS flags in the fat runtime, 0003 `build_wrapper.sh` without `rev`, 0004
+  drop diagnostic pragmas, 0005 vermicelli tail over-read (reported
+  upstream as VectorCamp/vectorscan#451), 0006 gough SOM slots through a
+  pointer. Each explains itself in its header.
+- **PCRE2 10.48** (BSD-3-Clause) in `src/vendor/pcre2`, a fallback when no
+  system PCRE2 is found, built with hidden symbols.
+- Never edit either tree by hand: `tools/vendor/verify` (the `vendor`
+  workflow) fails on anything `tools/vendor/fetch` did not produce. Add a
+  patch, list it in the manifest and `inst/COPYRIGHTS`, and re-run
+  `tools/vendor/fetch`. See `src/vendor/README.md`.

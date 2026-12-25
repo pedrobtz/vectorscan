@@ -7,24 +7,19 @@
 # make "no leaks, no memory errors, PROTECT balanced" something CI checks.
 #
 # Each job builds the bundled libhs, which dominates its run time. Pull
-# requests run the quick profile; pushes to main and the `full-ci` label run
-# the full one, as in R-CMD-check.yaml.
-#
-# paths-ignore skips the whole workflow for prose-only changes: nothing these
-# jobs observe lives in a .md file or the pkgdown config. GitHub applies it
-# only when every changed file matches.
+# requests run the quick profile; the schedule, a dispatch and the `full-ci`
+# label run the full one (`profile: auto`). Each reusable workflow's
+# `changes` gate skips a documentation-only change, and the `if:` on each job
+# reads the CI labels without a runner. gctorture has its own caller,
+# gctorture.yaml, with step 100 on a schedule.
 on:
   # No `push:`: a pull request already checks its merge with main,
   # and the schedule checks main (r-actions README, "Pushes to main").
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    paths-ignore:
-      - '**.md'
-      - 'vignettes/**'
-      - '_pkgdown.yml'
-      - 'docs/**'
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The full set runs weekly and on demand:
+  # `gh workflow run native-checks.yaml --ref main`.
   schedule:
-    # Weekly, so that a latent problem surfaces without waiting for a push.
     - cron: "37 4 * * 6"
   workflow_dispatch:
 
@@ -42,9 +37,15 @@ jobs:
   # asan-dependencies: false) and concentrates on the error and unwind paths,
   # where a longjmp skips C cleanup.
   sanitizers:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:sanitizers'))
     uses: pedrobtz/r-actions/.github/workflows/sanitizers.yml@v1
     with:
-      profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
+      profile: auto
       asan: true
       asan-dependencies: false
       asan-run: Rscript tools/sanitizer-exercise.R
@@ -52,30 +53,48 @@ jobs:
         VECTORSCAN_BUILD_JOBS=4
 
   valgrind:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:valgrind'))
     uses: pedrobtz/r-actions/.github/workflows/valgrind.yml@v1
     with:
-      profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
+      profile: auto
 
   lto:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:lto'))
     uses: pedrobtz/r-actions/.github/workflows/lto.yml@v1
 
-  gctorture:
-    uses: pedrobtz/r-actions/.github/workflows/gctorture.yml@v1
-    with:
-      profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
-      env: |
-        VECTORSCAN_BUILD_JOBS=4
-
-  # Not blocking yet: this is the first run against this C layer. Once the
+  # Red on main since 2026-10-06: the rchk image has no cmake, so the bundled
+  # libhs never builds. Fixed in roadmap Stage 1. Not blocking yet: once the
   # findings are triaged to zero, set fail-on-findings: true so the next one
   # is a regression rather than an annotation nobody opens.
   rchk:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:rchk'))
     uses: pedrobtz/r-actions/.github/workflows/rchk.yml@v1
 
   # CRAN's rcnst, rlibro and vnu checks -- the "Additional issues" nothing
   # above reproduces. Full runs only: `quick`, which skips all three, on
   # pull requests; full on every other event.
   cran-special:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:cran-special'))
     uses: pedrobtz/r-actions/.github/workflows/cran-special.yml@v1
     with:
-      profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
+      profile: auto

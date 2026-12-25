@@ -1,0 +1,295 @@
+# vectorscan: design
+
+Status: written 2026-12-25 from the package as it stands at 0.0.0.9000
+(main at `6819d28`). The package predates the portfolio's RFC process, so
+there is no RFC; this file records the design the code already has, and the
+decisions taken since. It is the single source of truth for what the
+package is and why. The order of work and its exit criteria are in
+[roadmap.md](roadmap.md). The capture-group backend has its own record,
+[capture-groups.md](capture-groups.md), which this file summarises in
+[§3.3](#33-capture-groups).
+
+## 1. Purpose
+
+R's regular-expression engines (TRE and PCRE in base R, ICU in `stringi`,
+RE2 in `re2`, Oniguruma in `ore`) match one pattern per pass.
+`AhoCorasickTrie` matches many patterns at once, but literals only. Nothing
+in the ecosystem compiles thousands of regular expressions into a single
+automaton and walks the input once. That is what
+[Vectorscan](https://github.com/VectorCamp/vectorscan), the portable fork of
+Intel Hyperscan, does, and it maps to work R users do today with an
+O(patterns x rows) `grepl()` loop:
+
+- security and log analytics: secret and PII scanning, IOC matching, rule
+  sets over log corpora;
+- data cleaning at scale: flag every row matching any of 5,000 patterns;
+- text mining and bioinformatics: dictionary and motif scanning.
+
+The second job is parsing text into columns. `utils::strcapture()` spends
+its time building R objects, not matching (see
+[capture-groups.md](capture-groups.md)), so a C loop over PCRE2 that fills
+the columns in place is 20 to 27 times faster on a million log lines.
+
+The strategy in one sentence: keep a faithful low-level `hs_*` binding, and
+win adoption with a vectorised layer on top of it that reads like base R and
+`stringr`.
+
+## 2. Scope
+
+In scope for the package:
+
+- compiling regular expressions and literals into Vectorscan databases, in
+  block, vectored and stream mode, with Vectorscan's flags and extended
+  parameters;
+- scanning raw vectors and character vectors, with match data frames or R
+  callbacks;
+- serialising databases to bytes and files, and reading them back;
+- capture groups into data frames, with PCRE2;
+- reading Hyperscan's pattern-file format.
+
+Out of scope: a regex engine of its own, replacing base R's `regexpr()`
+family, and Chimera (Hyperscan's PCRE hybrid; measured and not chosen, see
+[§3.3](#33-capture-groups)).
+
+Dependency stance: `Imports: methods` only. Vectorscan and PCRE2 are
+bundled; Boost headers come from `BH` at build time (`LinkingTo`); `cmake`
+is a build-time system requirement.
+
+## 3. API
+
+### 3.1 Low-level interface
+
+A faithful binding of the Hyperscan C API, one R function per C entry
+point, with R-shaped inputs and outputs:
+
+- `hs_database(mode)` makes an empty handle; `hs_compile(database,
+  expressions, ids, flags, ext, literal)` compiles into it, and
+  `hs_compile(expressions)` alone makes a block-mode database;
+- `hs_scan()`, `hs_scan_vector()`, `hs_stream_open()`, `hs_stream_scan()`,
+  `hs_stream_close()`;
+- `hs_info()`, `hs_database_size()`, `hs_stream_size()`, `hs_version()`,
+  `hs_available()`;
+- `hs_serialize()`, `hs_deserialize()`, `hs_save()`, `hs_load()`
+  ([§6](#6-serialised-formats));
+- `hs_ext()` for extended parameters, the `HS_FLAG_*` and `HS_MODE_*`
+  constants, and `hs_flags()`, which reads flags written as letters or names
+  (`"i"`, `"caseless|dotall"`).
+
+Every scan entry point has the same dual return contract: a match data frame
+(`id`, `from`, `to`, `flags`) when `callback = NULL`, or the number of
+callback invocations, invisibly, when a callback is given. A callback is
+called as `callback(id, from, to, flags, context)` and returns `TRUE` to stop
+the scan.
+
+### 3.2 Vectorised verbs
+
+`hs_detect()`, `hs_count()`, `hs_match()` and `hs_extract()` scan a whole
+character vector in one call, in C, reusing one scratch space
+(`vctrsn_hs_scan_many`). They take a compiled block-mode database or the
+patterns themselves. Given patterns, `hs_match()` and `hs_extract()` compile
+with `HS_FLAG_SOM_LEFTMOST`, so that start offsets, and so the matched text,
+are known; `som = FALSE` opts out. `hs_detect()` stops each element at its
+first match. `NA` elements give `NA` results.
+
+Patterns can be a character vector, optionally named, or a rules data frame
+(`pattern`, `id`, `flags`, `name`, `ext`), the form real rule sets arrive
+in. `hs_read_patterns()` reads Hyperscan's own pattern files
+(`id:/regex/flags{ext}`, as used by `hsbench` and `hscollider`) into such a
+data frame. `hs_compile(literal = TRUE)` uses Vectorscan's literal compiler,
+so `"a.b"` matches only `"a.b"`.
+
+### 3.3 Capture groups
+
+`hs_capture(pattern, x, proto)` turns text into a data frame, one row per
+element and one column per capture group, and returns the same data frame
+as `utils::strcapture(perl = TRUE)`. Columns are named by `proto`, by named
+groups, or `V<k>`. `hs_capture_compile()` compiles a pattern once for reuse.
+
+It runs on PCRE2 with JIT, not on Vectorscan: Chimera was 7.5 times slower
+when every line matches. With several formats (a named vector), Vectorscan
+in prefilter mode routes each element to the formats that can match it, and
+PCRE2 captures with the first that does. `match_limit` and `depth_limit`
+bound the work on untrusted input; an element that hits a limit gives an
+`NA` row and one warning. An element that overflows the JIT stack is retried
+in the interpreter. Measurements and the backend decision:
+[capture-groups.md](capture-groups.md).
+
+## 4. Objects and their lifetimes
+
+- **`hs_database`** is an environment holding the database and scratch
+  external pointers, the mode, and the per-pattern ids, flags, expressions
+  and names. The environment, rather than a list, is what lets
+  `hs_compile(database, ...)` fill a handle in place.
+- **The scratch** is one per database, allocated by `hs_compile()` and
+  `hs_deserialize()`. A scan from inside a callback on the same database
+  fails with `vectorscan_error_scratch_in_use`; the package is not
+  thread-shared, so one scratch is enough.
+- **`hs_stream`** is an environment holding the stream external pointer and
+  its database. The stream's external pointer protects the database
+  environment, so a stream keeps its database alive. A stream opened before
+  its database is recompiled is not handled yet
+  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)).
+- **`hs_capture_pattern`** and **`hs_capture_rules`** hold PCRE2 code
+  external pointers and, for rule sets, a Vectorscan prefilter database.
+
+Every native object is freed by a registered C finalizer, never from R. A
+handle restored by `readRDS()` has a `NULL` pointer and errors with "no
+longer valid".
+
+## 5. Matching semantics
+
+### 5.1 Offsets
+
+Offsets are zero-based byte offsets into the UTF-8 encoding of the input:
+the match is bytes `from + 1` to `to`. Strings are converted with
+`enc2utf8()` (R) or `Rf_translateCharUTF8()` (C) before scanning; raw
+vectors are scanned as they are, embedded NULs included. Vectorscan reports
+every end position at which a pattern matches, so `a+` matches three times
+in `"aaa"`; `HS_FLAG_SINGLEMATCH` reports each pattern once.
+
+Character offsets for UTF-8 input are not provided in 0.1.0
+([§11](#11-after-010)).
+
+### 5.2 Start of match
+
+Vectorscan reports a real start offset only for patterns compiled with
+`HS_FLAG_SOM_LEFTMOST`. The handle caches the per-pattern flags so that
+`normalize_match_from()` reports `from = NA` for the others, including after
+deserialisation. In stream mode a start offset needs one of the
+`HS_MODE_SOM_HORIZON_*` modes; a start beyond the horizon is `NA`.
+
+### 5.3 Callbacks and unwinding
+
+An R callback runs under `R_tryEval()` inside the C match handler, and the
+R wrapper catches its error, stops the scan and re-raises the error
+unchanged once the scan has returned. No R error longjmps through
+Vectorscan's frames from a callback. The collect path still grows its
+buffers with `R_Realloc()` inside the handler, so an allocation failure can
+([#29](https://github.com/pedrobtz/vectorscan/issues/29)); the verbs use
+`malloc()` and a failure flag instead.
+
+## 6. Serialised formats
+
+- **`hs_serialize()`** returns exactly Vectorscan's
+  `hs_serialize_database()` bytes, readable by any compatible Vectorscan or
+  Hyperscan build. The pattern ids and flags, which Vectorscan does not
+  store, ride along as the attributes `hs_pattern_ids` and
+  `hs_pattern_flags`.
+- **`hs_save()`** writes a tagged file: the 8 bytes `VSCANRDB`, a 4-byte
+  little-endian format version (1), a 4-byte pattern count `n`, `n` ids and
+  `n` flags as 4-byte little-endian integers, then the Vectorscan bytes.
+  `hs_load()` reads this format and plain Vectorscan files, and checks the
+  pattern count against the file size before reading.
+
+Both readers take bytes the user did not produce (untrusted input).
+Vectorscan validates the header and the bytecode's checksum.
+
+## 7. Errors
+
+User-facing errors are conditions of class `vectorscan_error`, raised by
+`stop_vectorscan()` with a specific subclass. Native errors carry one class
+per Vectorscan error code under `vectorscan_error_native`
+(`vectorscan_error_db_mode`, `vectorscan_error_scratch_in_use`, ...), and
+compile errors are `vectorscan_error_compile` with the offending
+`expression` and the `reason`. See `?vectorscan-errors`.
+
+## 8. Build and native code
+
+- `configure` (and `configure.win`) build the bundled Vectorscan into a
+  private static `libhs` with cmake and write `src/Makevars`. On x86-64
+  Linux it builds the fat runtime (one build per microarchitecture, chosen
+  at run time); elsewhere a single baseline build.
+- The Vectorscan tree in `src/vendor/vectorscan` is never edited by hand:
+  `tools/vendor/fetch` rebuilds it from the pinned release archive and the
+  patches in `tools/patches/vectorscan/`, and `tools/vendor/verify` checks
+  it. Ragel's parser output is pre-generated, so Ragel is not needed.
+- PCRE2 for capture groups is the system's (>= 10.34) when available, else
+  a bundled 10.48 with its symbols hidden, so it cannot clash with the PCRE2
+  R loads (`VECTORSCAN_PCRE2`).
+- `VECTORSCAN_USE_SYSTEM`, `VECTORSCAN_INCLUDE_DIR`, `VECTORSCAN_LIB_DIR`,
+  `VECTORSCAN_BOOST_ROOT`, `VECTORSCAN_BUILD_JOBS` and
+  `VECTORSCAN_CMAKE_ARGS` tune the build. `VECTORSCAN_ALLOW_STUBS=true`
+  builds no-op stubs that error on use; it is for wrapper development only.
+
+## 9. Platforms
+
+Vectorscan supports x86-64 (SSE4.2 and up), AArch64 (NEON, SVE) and POWER
+(ppc64le, VSX). CI builds x86-64 Linux and Windows and arm64 macOS; Intel
+macOS is not exercised.
+
+On any other target, Wasm (webR) and 32-bit platforms among them, installing
+fails at configure with a message that names the architecture, instead of
+building stubs whose every test and example would skip (D4). Stubs stay
+available, behind `VECTORSCAN_ALLOW_STUBS`, for development only.
+
+## 10. Oracles
+
+The reference each boundary is compared with, chosen here so that tests
+know the answer rather than only run the code. `.agents/assurance.md`
+records which tests carry them, and the gaps.
+
+<!-- markdownlint-disable MD013 -->
+| Boundary | Oracle |
+| --- | --- |
+| Block-mode matching | base R `grepl()` on random strings and patterns of a small alphabet, per pattern |
+| Stream mode | the same match whatever the chunk boundary |
+| Vectored mode | a block scan of the concatenated blocks |
+| UTF-8 offsets | `charToRaw()` of the UTF-8 encoding |
+| Upstream #420 (libc++ 22+ with Boost before 1.92) | `[^A-Za-z]` does not match `"a"` under `HS_FLAG_UTF8` |
+| Serialised databases | round trip (same matches); damaged bytes rejected exhaustively |
+| `hs_save()` files | round trip; header fields straddled |
+| Hyperscan pattern files | the format's specification examples (`hsbench`, `hscollider`) |
+| Capture groups | `utils::strcapture(perl = TRUE)`, `regexec(perl = TRUE)`, every rule tried in order, JIT against the interpreter |
+| Invalid UTF-8 under `HS_FLAG_UTF8` | `validUTF8()` |
+<!-- markdownlint-enable MD013 -->
+
+## 11. After 0.1.0
+
+Planned for 0.2.0 or later, and kept here so they are not lost:
+
+- character-offset conversion for UTF-8 input ([§5.1](#51-offsets));
+- performance and scale: scratch cloning and parallel scans, scanning files
+  and connections in bounded memory (`hs_scan_file()`), caching compiled
+  rule sets, a second benchmark article against `stringi` and `re2`,
+  profiling-led micro-optimisation;
+- ecosystem: use-case articles (secrets and PII, IOC feeds, dictionaries
+  and motifs), `data.table`/`dplyr`/`arrow` examples, contributing guide and
+  issue templates, announcement;
+- CRAN: build-time tuning for CRAN's machines, a CI cache of the compiled
+  `libhs`, and the CRAN checklist (D2);
+- Windows arm64 and Wasm support ([§9](#9-platforms)).
+
+## 12. Decisions
+
+- **D1 (2026-09-26).** Vendor Vectorscan and build it at install time, with
+  pre-generated Ragel output and `BH` for Boost, so installation needs only
+  cmake. Tarball 1.25 MB.
+- **D2 (2026-12-25).** r-universe first. 0.1.0 goes to
+  `pedrobtz.r-universe.dev`; CRAN is deferred, not dropped, and its
+  build-time work moves after 0.1.0 ([§11](#11-after-010)).
+- **D3 (2026-09-26).** Capture groups run on PCRE2 with JIT, with
+  Vectorscan as the prefilter for rule sets; Chimera is not used.
+- **D4 (2026-12-25).** Architecture policy: configure fails on unsupported
+  targets with a clear message; stubs only with `VECTORSCAN_ALLOW_STUBS`
+  ([§9](#9-platforms)). The stub build's error gets a condition class.
+- **D5 (2026-12-25).** Update the bundled Vectorscan to 5.4.14
+  ([#19](https://github.com/pedrobtz/vectorscan/issues/19)) with
+  `LinkingTo: BH (>= 1.93.0-1)`, because libc++ 22 and later with Boost
+  before 1.92 miscompile negated classes under UTF-8 (upstream #420). Drop
+  patch 0003 if upstream #412 covers it. Keep patch 0005 (the vermicelli
+  tail over-read), now reported upstream as
+  [VectorCamp/vectorscan#451](https://github.com/VectorCamp/vectorscan/issues/451).
+- **D6 (2026-12-25).** The bundled build takes its parallelism from `-jN`
+  in `MAKEFLAGS`, as R's own make does, default 2.
+- **D7 (2026-12-25).** Raw inputs are limited by Vectorscan's `unsigned
+  int` lengths (2^32 - 1 bytes). Longer inputs must be refused, not
+  truncated ([#36](https://github.com/pedrobtz/vectorscan/issues/36)).
+
+## 13. Open questions
+
+None blocks a stage of the 0.1.0 roadmap.
+
+- What the verbs do with invalid UTF-8 under `HS_FLAG_UTF8`: refuse the
+  call, or give `NA` for the element
+  ([#35](https://github.com/pedrobtz/vectorscan/issues/35)). Settled in
+  Stage 4.

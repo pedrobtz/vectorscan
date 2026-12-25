@@ -1,12 +1,15 @@
 on:
   # No `push:`: a pull request already checks its merge with main,
   # and the schedule checks main (r-actions README, "Pushes to main").
+  # `labeled`/`unlabeled` so that adding or removing a CI label (`full-ci`,
+  # `ci:minimal`, `skip-ci:<workflow>`) reruns it.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The full set runs weekly and on demand:
+  # `gh workflow run R-CMD-check.yaml --ref main`.
   schedule:
     - cron: "22 4 * * 6"
   workflow_dispatch:
-  # `labeled` so that adding `full-ci` to a pull request reruns it in full.
-  pull_request:
-    types: [opened, synchronize, reopened, labeled]
 
 name: R-CMD-check
 
@@ -20,11 +23,26 @@ concurrency:
 
 jobs:
   R-CMD-check:
+    # Decided without a runner. `ci:minimal` is left out: that label still
+    # runs the quick legs.
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:r-cmd-check'))
     uses: pedrobtz/r-actions/.github/workflows/r-cmd-check.yml@v1
     with:
-      # Quick on each push to a pull request, full after merge. The
-      # `full-ci` label runs the full set on a pull request before merging.
-      profile: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-ci') && 'quick' || 'full' }}
+      # Quick on pull requests. Full on the weekly schedule, on a manual
+      # dispatch, and on a pull request labelled `full-ci`.
+      profile: auto
+      # The shared four legs plus Windows R-devel, the combination CRAN's own
+      # Windows check runs. Full profile only.
+      runners: >-
+        [{"os": "macos-latest", "r": "release"},
+         {"os": "windows-latest", "r": "release"},
+         {"os": "windows-latest", "r": "devel"},
+         {"os": "ubuntu-latest", "r": "release"},
+         {"os": "ubuntu-latest", "r": "oldrel-1"}]
       # Each leg builds the bundled libhs twice (vignettes, then the check), so
       # use the runners' cores and allow for the slow build.
       env: |
