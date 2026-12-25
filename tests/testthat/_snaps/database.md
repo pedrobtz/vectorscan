@@ -19,6 +19,6 @@
     Code
       hs_compile(db, "foo")
     Condition
-      Error in `hs_compile()`:
-      ! Vectorscan/Hyperscan is not available in this build.
+      Error:
+      ! Vectorscan/Hyperscan is not available in this build: vectorscan was installed with runtime stubs (VECTORSCAN_ALLOW_STUBS). Reinstall it without VECTORSCAN_ALLOW_STUBS on a supported platform.
 

@@ -45,9 +45,9 @@ stop_vectorscan <- function(
 stop_unavailable <- function() {
   stop_vectorscan(
     paste(
-      "Vectorscan/Hyperscan is not available in this build.",
-      "Install Vectorscan or set VECTORSCAN_INCLUDE_DIR and",
-      "VECTORSCAN_LIB_DIR before installing the package."
+      "Vectorscan/Hyperscan is not available in this build:",
+      "vectorscan was installed with runtime stubs (VECTORSCAN_ALLOW_STUBS).",
+      "Reinstall it without VECTORSCAN_ALLOW_STUBS on a supported platform."
     ),
     class = "vectorscan_error_unavailable"
   )
