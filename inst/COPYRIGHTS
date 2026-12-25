@@ -30,6 +30,9 @@ src/vendor/vectorscan/
     0006-gough-som-slots-pointer.patch    index the Gough SOM slots through a
                                           pointer rather than past a [1]
                                           array
+    0007-gcc16-array-bounds-ng-width.patch
+                                          silence GCC 16's -Warray-bounds
+                                          in nfagraph/ng_width.cpp only
 
   The patches carry the same licence as the files they change.
 

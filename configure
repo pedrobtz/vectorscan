@@ -10,6 +10,115 @@ FOUND_HS=no
 BUNDLED_SOURCE_DIR="src/vendor/vectorscan"
 BUNDLED_BUILD_DIR="${TMPDIR:-/tmp}/vectorscan-build-$$"
 BUNDLED_INSTALL_DIR="src/vendor/vectorscan-install"
+CONFIGURE=configure
+
+# -- Build parallelism (design D6) -------------------------------------------
+#
+# The vendored builds take -jN from MAKEFLAGS, as R's own make does, else 2.
+# VECTORSCAN_BUILD_JOBS overrides both. A bare -j (no limit), or anything
+# that is not a positive integer, is ignored in MAKEFLAGS and refused in
+# VECTORSCAN_BUILD_JOBS. Sets BUILD_JOBS.
+is_positive_integer() {
+  case "$1" in
+    "" | *[!0-9]* | 0*) return 1 ;;
+  esac
+  return 0
+}
+
+makeflags_jobs() {
+  # shellcheck disable=SC2086
+  set -- $MAKEFLAGS
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      -j | --jobs)
+        if [ "$#" -gt 1 ] && is_positive_integer "$2"; then
+          printf '%s' "$2"
+          return
+        fi
+        ;;
+      -j*) is_positive_integer "${1#-j}" && printf '%s' "${1#-j}" && return ;;
+      --jobs=*) is_positive_integer "${1#--jobs=}" && printf '%s' "${1#--jobs=}" && return ;;
+    esac
+    shift
+  done
+}
+
+resolve_build_jobs() {
+  if [ -n "${VECTORSCAN_BUILD_JOBS:-}" ]; then
+    if ! is_positive_integer "$VECTORSCAN_BUILD_JOBS"; then
+      echo "$CONFIGURE: VECTORSCAN_BUILD_JOBS must be a positive integer (got '$VECTORSCAN_BUILD_JOBS')"
+      exit 1
+    fi
+    BUILD_JOBS="$VECTORSCAN_BUILD_JOBS"
+    jobs_from=VECTORSCAN_BUILD_JOBS
+  else
+    BUILD_JOBS="$(makeflags_jobs)"
+    jobs_from=MAKEFLAGS
+    if [ -z "$BUILD_JOBS" ]; then
+      BUILD_JOBS=2
+      jobs_from=default
+    fi
+  fi
+  echo "$CONFIGURE: build jobs: $BUILD_JOBS ($jobs_from)"
+}
+
+# -- Target architecture (design D4, §9) -------------------------------------
+#
+# The architecture R's C compiler targets, from its predefined macros: under
+# cross-compilation (webR's Emscripten, a 32-bit toolchain) `uname -m` names
+# the build machine instead. `uname -m` is the fallback when the compiler is
+# unknown or names none of these.
+target_arch() {
+  macros=""
+  if [ -n "$1" ]; then
+    # shellcheck disable=SC2086
+    macros="$(printf '' | $1 -dM -E -x c - 2>/dev/null || true)"
+  fi
+  case "$macros" in
+    *"#define __EMSCRIPTEN__ "* | *"#define __wasm32__ "*) echo wasm32 ;;
+    *"#define __wasm64__ "*) echo wasm64 ;;
+    *"#define __x86_64__ "*) echo x86_64 ;;
+    *"#define __i386__ "*) echo i386 ;;
+    *"#define __aarch64__ "*) echo aarch64 ;;
+    *"#define __arm__ "*) echo arm ;;
+    *"#define __powerpc64__ "*)
+      case "$macros" in
+        *"#define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__"*) echo ppc64le ;;
+        *) echo ppc64 ;;
+      esac
+      ;;
+    *)
+      machine="$(uname -m 2>/dev/null || echo unknown)"
+      case "$machine" in
+        amd64 | x86_64) echo x86_64 ;;
+        arm64 | aarch64) echo aarch64 ;;
+        *) echo "$machine" ;;
+      esac
+      ;;
+  esac
+}
+
+# check_arch <arch> <supported...>: 0 when supported; otherwise explains,
+# then exits, or returns 1 when stubs are allowed.
+check_arch() {
+  arch="$1"
+  shift
+  echo "$CONFIGURE: target architecture: $arch"
+  for supported in "$@"; do
+    if [ "$arch" = "$supported" ]; then
+      return 0
+    fi
+  done
+  if [ "$VECTORSCAN_ALLOW_STUBS" = "true" ] || [ "$VECTORSCAN_ALLOW_STUBS" = "1" ]; then
+    echo "$CONFIGURE: Vectorscan does not support the target architecture '$arch'; runtime stubs because VECTORSCAN_ALLOW_STUBS is set"
+    return 1
+  fi
+  echo "$CONFIGURE: Vectorscan does not support the target architecture '$arch' (supported: $*)"
+  echo "$CONFIGURE: vectorscan cannot be installed here; VECTORSCAN_ALLOW_STUBS=true builds runtime stubs, for wrapper development only"
+  exit 1
+}
+
+resolve_build_jobs
 
 append_flags_from_prefix() {
   prefix="$1"
@@ -193,7 +302,7 @@ build_bundled_vectorscan() {
     cmake_args="$cmake_args $VECTORSCAN_CMAKE_ARGS"
   fi
 
-  jobs="${VECTORSCAN_BUILD_JOBS:-2}"
+  jobs="$BUILD_JOBS"
   install_prefix="$(pwd)/$BUNDLED_INSTALL_DIR"
 
   rm -rf "$BUNDLED_BUILD_DIR" "$BUNDLED_INSTALL_DIR"
@@ -269,7 +378,12 @@ if [ "$VECTORSCAN_USE_SYSTEM" = "true" ] || [ "$VECTORSCAN_USE_SYSTEM" = "1" ]; 
   fi
 else
   detect_r_compilers
-  if ! build_bundled_vectorscan; then
+  # Vectorscan supports x86-64, AArch64 and little-endian POWER (design §9).
+  # Elsewhere the install fails here, rather than building stubs on which
+  # every test and example would skip.
+  if ! check_arch "$(target_arch "$cc_line")" x86_64 aarch64 ppc64le; then
+    :
+  elif ! build_bundled_vectorscan; then
     if allow_stubs; then
       echo "configure: falling back to runtime stubs because VECTORSCAN_ALLOW_STUBS is set"
     else
@@ -354,7 +468,7 @@ build_vendored_pcre2() {
       -DCMAKE_INSTALL_LIBDIR=lib \
       ${cc_flags:+"-DCMAKE_C_FLAGS=$cc_flags"} &&
       cmake --build "$PCRE2_BUILD_DIR" --target pcre2-8-static --config Release \
-        -j "${VECTORSCAN_BUILD_JOBS:-2}" &&
+        -j "$BUILD_JOBS" &&
       # Only the 8-bit static library is built, so copy it and its header
       # rather than `cmake --install`, which would install every target.
       mkdir -p "$PCRE2_INSTALL_DIR/lib" "$PCRE2_INSTALL_DIR/include" &&

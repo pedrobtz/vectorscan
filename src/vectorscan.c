@@ -10,8 +10,14 @@
 
 #ifndef HAVE_HS
 
+/* Raised by stop_unavailable() (R/errors.R), so that the error carries the
+   class vectorscan_error_unavailable. It does not return. */
 static SEXP unavailable(void) {
-  Rf_error("Vectorscan/Hyperscan is not available in this build.");
+  SEXP call = PROTECT(Rf_lang1(Rf_install("stop_unavailable")));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(3);
   return R_NilValue;
 }
 

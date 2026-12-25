@@ -48,8 +48,8 @@ else was tuned.
 <!-- markdownlint-disable MD013 -->
 | Stage | Title | CI | Issue | Pull request | Done |
 | --- | --- | --- | --- | --- | --- |
-| 0 | [Identity](#stage-0--identity) | quick | [#42](https://github.com/pedrobtz/vectorscan/issues/42) | | |
-| 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | | |
+| 0 | [Identity](#stage-0--identity) | quick | [#42](https://github.com/pedrobtz/vectorscan/issues/42) | [#50](https://github.com/pedrobtz/vectorscan/pull/50) | 2026-12-25 |
+| 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | [#51](https://github.com/pedrobtz/vectorscan/pull/51) | 2026-12-25 |
 | 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | | |
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | | |
 | 4 | [Assurance](#stage-4--assurance) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |

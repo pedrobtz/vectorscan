@@ -6,7 +6,7 @@ columns as they are.
 
 - **Statuses:** a cell is a fact, `gap #<issue>` or `n/a: <reason>`.
 - **Written:** 2026-12-25, from the code at `6819d28` (roadmap Stage 0).
-  The gaps are closed in roadmap Stage 4, except rchk (Stage 1).
+  The gaps are closed in roadmap Stage 4; rchk was closed in Stage 1.
 - **Evidence for the kinds:**
   - `compiled`: `src/vectorscan.c`, `src/capture.c`, and the bundled
     Vectorscan and PCRE2 built at install.
@@ -30,7 +30,7 @@ call to r-actions.
 | ------------- | ------- | ------------------------------------------- |
 | sanitizers    | done    | native-checks.yaml                          |
 | valgrind      | done    | native-checks.yaml                          |
-| rchk          | gap #27 | native-checks.yaml calls it; libhs fails    |
+| rchk          | done    | native-checks.yaml                          |
 | gctorture     | done    | gctorture.yaml                              |
 | analyzers     | gap #28 | not called yet                              |
 | alloc-failure | gap #29 | not called yet                              |
