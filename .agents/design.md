@@ -209,7 +209,12 @@ compile errors are `vectorscan_error_compile` with the offending
 - `VECTORSCAN_USE_SYSTEM`, `VECTORSCAN_INCLUDE_DIR`, `VECTORSCAN_LIB_DIR`,
   `VECTORSCAN_BOOST_ROOT`, `VECTORSCAN_BUILD_JOBS` and
   `VECTORSCAN_CMAKE_ARGS` tune the build. `VECTORSCAN_ALLOW_STUBS=true`
-  builds no-op stubs that error on use; it is for wrapper development only.
+  builds no-op stubs that error on use, with the class
+  `vectorscan_error_unavailable`; it is for wrapper development only.
+- The bundled builds run `-jN` from `MAKEFLAGS`, else 2 (D6).
+  `VECTORSCAN_BUILD_JOBS` overrides it and must be a positive integer.
+  configure logs the number and where it came from (`build jobs: 3
+  (MAKEFLAGS)`).
 
 ## 9. Platforms
 
@@ -221,6 +226,16 @@ On any other target, Wasm (webR) and 32-bit platforms among them, installing
 fails at configure with a message that names the architecture, instead of
 building stubs whose every test and example would skip (D4). Stubs stay
 available, behind `VECTORSCAN_ALLOW_STUBS`, for development only.
+
+configure reads the architecture from the predefined macros of R's C
+compiler (`R CMD config CC`), because `uname -m` names the build machine
+when cross-compiling (webR's Emscripten, a 32-bit toolchain); `uname -m` is
+the fallback when the compiler names none it knows. `configure` accepts
+`x86_64`, `aarch64` and `ppc64le`; `configure.win` accepts `x86_64` only,
+as Windows on ARM is deferred ([§11](#11-after-010)). A system `libhs`
+(`VECTORSCAN_USE_SYSTEM`) is not checked: whoever built it has answered
+the question. Decided in Stage 1 (2026-12-25), so that a cross-compiled
+build is judged by its target.
 
 ## 10. Oracles
 
@@ -280,7 +295,9 @@ Planned for 0.2.0 or later, and kept here so they are not lost:
   tail over-read), now reported upstream as
   [VectorCamp/vectorscan#451](https://github.com/VectorCamp/vectorscan/issues/451).
 - **D6 (2026-12-25).** The bundled build takes its parallelism from `-jN`
-  in `MAKEFLAGS`, as R's own make does, default 2.
+  in `MAKEFLAGS`, as R's own make does, default 2. `VECTORSCAN_BUILD_JOBS`
+  stays as an explicit override (Stage 1, 2026-12-25: CI sets it, and an
+  installer who sets it means it).
 - **D7 (2026-12-25).** Raw inputs are limited by Vectorscan's `unsigned
   int` lengths (2^32 - 1 bytes). Longer inputs must be refused, not
   truncated ([#36](https://github.com/pedrobtz/vectorscan/issues/36)).
