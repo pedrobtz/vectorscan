@@ -83,6 +83,9 @@ jobs:
   # named 'Crc32c_ComputeBuf': symbol multiply defined"). libhs and PCRE2
   # call no R API, so nothing is lost. The pattern must match something:
   # link.o only forces the C++ linker.
+  #
+  # fail-on-findings: rchk reported nothing when Stage 1 first ran it to the
+  # end (2026-12-26), so the next finding is a regression.
   rchk:
     if: >-
       github.event_name != 'pull_request'
@@ -94,6 +97,7 @@ jobs:
     with:
       system-packages: cmake
       exclude-objects: link.o
+      fail-on-findings: true
 
   # CRAN's rcnst, rlibro and vnu checks -- the "Additional issues" nothing
   # above reproduces. Full runs only: `quick`, which skips all three, on
