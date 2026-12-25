@@ -2,6 +2,17 @@
 
 ## vectorscan 0.0.0.9000
 
+- Installing on an architecture Vectorscan does not support (Wasm,
+  32-bit x86 or ARM, big-endian POWER, Windows on ARM) now fails at
+  configure with a message naming the architecture, instead of building
+  a package whose every scan errors. `VECTORSCAN_ALLOW_STUBS=true` still
+  builds the stubs, for wrapper development.
+- The bundled Vectorscan and PCRE2 builds take their parallelism from
+  the `-jN` in `MAKEFLAGS`, as R’s own make does, default 2.
+  `VECTORSCAN_BUILD_JOBS` still overrides it, and must be a positive
+  integer.
+- In a stub build, every native call fails with the class
+  `vectorscan_error_unavailable`.
 - An error raised inside a match callback now reaches the caller
   unchanged, with its own class and message; it used to become a generic
   “R callback failed” error.

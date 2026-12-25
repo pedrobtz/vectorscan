@@ -40,7 +40,10 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="vectorscan-0009000">vectorscan 0.0.0.9000<a class="anchor" aria-label="anchor" href="#vectorscan-0009000"></a></h2>
-<ul><li>An error raised inside a match callback now reaches the caller unchanged, with its own class and message; it used to become a generic “R callback failed” error.</li>
+<ul><li>Installing on an architecture Vectorscan does not support (Wasm, 32-bit x86 or ARM, big-endian POWER, Windows on ARM) now fails at configure with a message naming the architecture, instead of building a package whose every scan errors. <code>VECTORSCAN_ALLOW_STUBS=true</code> still builds the stubs, for wrapper development.</li>
+<li>The bundled Vectorscan and PCRE2 builds take their parallelism from the <code>-jN</code> in <code>MAKEFLAGS</code>, as R’s own make does, default 2. <code>VECTORSCAN_BUILD_JOBS</code> still overrides it, and must be a positive integer.</li>
+<li>In a stub build, every native call fails with the class <code>vectorscan_error_unavailable</code>.</li>
+<li>An error raised inside a match callback now reaches the caller unchanged, with its own class and message; it used to become a generic “R callback failed” error.</li>
 <li>Errors from the Vectorscan library carry a class per error code (<code>vectorscan_error_db_mode</code>, <code>vectorscan_error_scratch_in_use</code>, …) under <code>vectorscan_error_native</code>, and compile errors are <code>vectorscan_error_compile</code> with the offending <code>expression</code> and the <code>reason</code>. See <code>?vectorscan-errors</code>.</li>
 <li>New <code>HS_MODE_SOM_HORIZON_LARGE</code>, <code>_MEDIUM</code> and <code>_SMALL</code>, needed for start offsets (<code>HS_FLAG_SOM_LEFTMOST</code>) in stream mode; a start beyond the horizon is <code>NA</code>.</li>
 <li>New <code><a href="../reference/hs_available.html">hs_version()</a></code> and <code><a href="../reference/hs_stream_size.html">hs_stream_size()</a></code>.</li>
