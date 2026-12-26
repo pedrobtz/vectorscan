@@ -57,7 +57,7 @@ else was tuned.
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | [#65](https://github.com/pedrobtz/vectorscan/pull/65) | 2026-12-26 |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | [#69](https://github.com/pedrobtz/vectorscan/pull/69), [#71](https://github.com/pedrobtz/vectorscan/pull/71) | 2026-12-26 |
-| 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
+| 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | 2026-12-26 |
 <!-- markdownlint-enable MD013 -->
 
 ## Stage 0 — Identity
@@ -577,7 +577,35 @@ find is fixed.
 - The review skills close #49; then `pkg-universe` puts 0.1.0 on
   r-universe.
 
-**Design.** None.
+**As built (2026-12-26).** The critical review of `b8a0e02` ran all four
+passes; its behaviour pass was a three-hunter bug hunt
+([report](reviews/2026-12-26-bug-hunt.md)). It filed #72 to #119: 3
+blocking and 27 required findings (sub-issues of #49), 15 suggestions and
+questions, and three roll-ups of noted items. All 30 blocking and required
+findings are fixed in one pull request, each with the test its issue names,
+and so are the suggestions #103 to #112 and #114. The decisions they
+needed are in the design, dated. The CRAN review then found that the
+vendored build used any ccache on `PATH`
+([#121](https://github.com/pedrobtz/vectorscan/issues/121), fixed), a few
+documentation points ([#122](https://github.com/pedrobtz/vectorscan/issues/122),
+fixed), and #68 again, which stays deferred.
+
+Upstream VectorCamp/vectorscan#452
+([#60](https://github.com/pedrobtz/vectorscan/issues/60)) turned out wider
+than filed: stream and vectored scans repeat a match at a write boundary or
+at the end for any pattern that can also end there through `$`, `\z`,
+`\Z`, `\b` or `\B`, about 5% of random trials. The package passes the
+repeats through and documents them with a recipe, rather than removing
+them, because block mode itself repeats an (id, to) for patterns that
+share an id, a start-of-match copy can arrive second, and a callback
+already called cannot be undone. `test-repeats.R` pins the shapes, and the fuzz
+harness allows a repeat only at a cut or the end.
+
+The README is generated from `README.Rmd` and leads with the verbs and the
+r-universe install line. The build material moved to a new article,
+"Install and build from source".
+
+**Design.** §3 to §10 and D8, for the findings' decisions.
 
 ## After 0.1.0
 
@@ -588,7 +616,34 @@ find is fixed.
   r-universe first and none of them changes what 0.1.0 does.
 - CRAN, from Stage 6 (2026-12-26): `configure` looks for `cmake` in
   `/Applications/CMake.app` as well as on `PATH`
-  ([#68](https://github.com/pedrobtz/vectorscan/issues/68)).
+  ([#68](https://github.com/pedrobtz/vectorscan/issues/68)). The Stage 7
+  CRAN review found it again (#120, closed as its duplicate); it stays
+  here with the CRAN work (D2).
+- From the Stage 7 review (2026-12-26). None of these changes what 0.1.0
+  does; each strengthens a check or answers a question about one.
+  - The fat runtime's variants: CI runs only the one the runner's CPU
+    picks, and the others need an emulator leg
+    ([#102](https://github.com/pedrobtz/vectorscan/issues/102); recorded as
+    unverified in the assurance file).
+  - The rest of the check floors: `FUZZ_SCAN_BREAK` as a CI self-test, a
+    committed grown corpus, wider fuzz reach sources, ctest under ASan for
+    mutation, and alloc-failure's `max-allocations` measured again on a
+    dispatched run
+    ([#113](https://github.com/pedrobtz/vectorscan/issues/113); Stage 7 set
+    the coverage and alloc-failure floors).
+  - Gating the slow package workflows on code pull requests
+    ([#115](https://github.com/pedrobtz/vectorscan/issues/115)): runner
+    cost, not correctness.
+  - Test counts from the container legs
+    ([#116](https://github.com/pedrobtz/vectorscan/issues/116)): a question
+    for r-actions.
+  - A PCRE2 heap limit for `hs_capture()`: #104 narrowed the claim
+    instead, since the limit would be a new argument.
+  - The noted items of the review roll-ups
+    ([#117](https://github.com/pedrobtz/vectorscan/issues/117),
+    [#118](https://github.com/pedrobtz/vectorscan/issues/118),
+    [#119](https://github.com/pedrobtz/vectorscan/issues/119)), such as
+    `(*NO_JIT)` patterns printing as JIT.
 - Fuzzing, from Stage 4c (2026-12-26): a native PCRE2 JIT-against-interpreter
   harness ([#63](https://github.com/pedrobtz/vectorscan/issues/63)), whose
   oracle already runs in R; and patterns that build the engines
