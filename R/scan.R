@@ -1,4 +1,13 @@
-make_match_callback <- function(callback, database) {
+# The function the C match handler calls, as wrapper(id, from, to, flags),
+# under R_ToplevelExec() (src/vectorscan.c), which hides the caller's
+# handlers and restarts. It calls `callback(id, from, to, flags, context)`
+# with `context` as a value (#77), and stops the scan only when the callback
+# returns a single TRUE (#84). What the callback raises is kept in its
+# state, to be re-signalled once the scan has returned (finish_callback()):
+# an error stops the scan and is re-raised as it is; warnings and messages
+# are muffled here and signalled again, in order, to the caller's handlers
+# (#103).
+make_match_callback <- function(callback, database, context) {
   if (is.null(callback)) {
     return(NULL)
   }
@@ -9,30 +18,78 @@ make_match_callback <- function(callback, database) {
 
   force(callback)
   force(database)
-  # An error in the callback stops the scan (as returning TRUE does) and is
-  # kept, to be re-raised as it is by rethrow_callback_error() once the
-  # scan has returned, rather than as the C layer's generic error.
+  force(context)
   state <- new.env(parent = emptyenv())
-  wrapper <- function(id, from, to, flags, context) {
-    from <- normalize_match_from(database, id, from)
-    tryCatch(
-      callback(id, from, to, flags, context),
-      error = function(e) {
-        state$error <- e
-        TRUE
-      }
+  state$conditions <- list()
+  keep <- function(condition, restart) {
+    state$conditions[[length(state$conditions) + 1L]] <- condition
+    tryInvokeRestart(restart)
+  }
+  wrapper <- function(id, from, to, flags) {
+    withCallingHandlers(
+      tryCatch(
+        {
+          from <- normalize_match_from(database, id, from)
+          isTRUE(callback(id, from, to, flags, context))
+        },
+        error = function(e) {
+          state$error <- e
+          TRUE
+        }
+      ),
+      warning = function(w) keep(w, "muffleWarning"),
+      message = function(m) keep(m, "muffleMessage")
     )
   }
   attr(wrapper, "state") <- state
   wrapper
 }
 
-rethrow_callback_error <- function(callback) {
-  error <- attr(callback, "state", exact = TRUE)$error
-  if (!is.null(error)) {
-    stop(error)
+# After the scan: the callback's warnings and messages, then its error.
+finish_callback <- function(callback) {
+  state <- attr(callback, "state", exact = TRUE)
+  if (is.null(state)) {
+    return(invisible())
+  }
+  resignal_callback_conditions(state)
+  if (!is.null(state$error)) {
+    stop(state$error)
   }
   invisible()
+}
+
+resignal_callback_conditions <- function(state) {
+  conditions <- state$conditions
+  state$conditions <- list()
+  for (condition in conditions) {
+    if (inherits(condition, "warning")) {
+      warning(condition)
+    } else {
+      message(condition)
+    }
+  }
+}
+
+# Raised from C (finish_scan() in src/vectorscan.c) when the callback left
+# the scan other than by returning: an interrupt, or a restart such as
+# "abort". Vectorscan has stopped and freed what it used; what the callback
+# raised is re-signalled, then a condition of class `interrupt`, which the
+# caller's interrupt handlers see. Unhandled, it returns to the top level
+# as an interrupt does (#80).
+signal_callback_exit <- function(callback) {
+  resignal_callback_conditions(attr(callback, "state", exact = TRUE))
+  condition <- structure(
+    list(
+      message = paste(
+        "A callback was interrupted, or left the scan by a restart;",
+        "the scan was stopped."
+      ),
+      call = NULL
+    ),
+    class = c("vectorscan_interrupt", "interrupt", "condition")
+  )
+  signalCondition(condition)
+  invokeRestart("abort")
 }
 
 normalize_match_from <- function(database, ids, from) {
@@ -76,16 +133,41 @@ as_match_data_frame <- function(matches, database) {
 #'   `vectorscan_error_invalid_utf8`, as for the [verbs][hs_verbs]. A raw
 #'   vector is scanned as it is, unchecked.
 #' @param callback Optional function called as
-#'   `callback(id, from, to, flags, context)`. Return `TRUE` to stop scanning.
-#' @param context Optional object passed to `callback`.
+#'   `callback(id, from, to, flags, context)` for each match. Return `TRUE`
+#'   (a single `TRUE`) to stop scanning; any other value, `NULL`, `NA` and
+#'   `1` included, continues. See "Callbacks".
+#' @param context Optional object passed to `callback` as it is, never
+#'   evaluated: a symbol or a call arrives as itself.
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
+#' @section Callbacks:
+#' The callback runs inside Vectorscan's scan, where the caller's condition
+#' handlers and restarts cannot be reached directly, so what it raises is
+#' passed on once the scan has returned:
+#'
+#' * an error stops the scan and is re-raised as it was, with its class;
+#' * warnings and messages do not stop it, and are signalled again, in the
+#'   order they were raised, so `suppressWarnings()`,
+#'   `withCallingHandlers()` and the like around the scan see them, after
+#'   the scan rather than while it runs;
+#' * an interrupt, or a restart such as `invokeRestart("abort")`, stops the
+#'   scan and is signalled as a condition of class `vectorscan_interrupt`,
+#'   which inherits from `interrupt`; unhandled, it returns to the top level
+#'   as an interrupt does.
+#'
+#' Other conditions (from `signalCondition()`) and restarts set up around
+#' the scan are not seen from inside the callback.
 #' @export
 #' @examples
 #' if (hs_available()) {
 #'   db <- hs_database()
 #'   hs_compile(db, "foo")
 #'   hs_scan(db, "foo")
+#'
+#'   # Stop at the first match
+#'   hs_scan(db, "foo foo", callback = function(id, from, to, flags, context) {
+#'     TRUE
+#'   })
 #' }
 hs_scan <- function(database, data, callback = NULL, context = NULL) {
   check_database(database, compiled = TRUE)
@@ -94,16 +176,15 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
   database <- snapshot_database(database)
 
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_scan,
     database$ptr,
     database$scratch,
     as_hs_raw(data, check = utf8_check(database)),
-    callback %||% NULL,
-    context
+    callback
   )
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))
@@ -119,6 +200,7 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #'   Strings are scanned and checked as in [hs_scan()].
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
+#' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -133,16 +215,15 @@ hs_scan_vector <- function(database, data, callback = NULL, context = NULL) {
   database <- snapshot_database(database)
 
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_scan_vector,
     database$ptr,
     database$scratch,
     as_hs_raw_list(data, check = utf8_check(database)),
-    callback %||% NULL,
-    context
+    callback
   )
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))

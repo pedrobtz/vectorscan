@@ -12,23 +12,19 @@ SEXP vctrsn_hs_compile(SEXP expressions,
 SEXP vctrsn_hs_scan(SEXP database_xptr,
                     SEXP scratch_xptr,
                     SEXP data,
-                    SEXP callback,
-                    SEXP context);
+                    SEXP callback);
 SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context);
+                           SEXP callback);
 SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env);
 SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context);
+                           SEXP callback);
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP scratch_xptr,
-                            SEXP callback,
-                            SEXP context);
+                            SEXP callback);
 SEXP vctrsn_hs_info(SEXP database_xptr);
 SEXP vctrsn_hs_database_size(SEXP database_xptr);
 SEXP vctrsn_hs_serialize(SEXP database_xptr);
@@ -52,11 +48,11 @@ SEXP vctrsn_prepare_subjects(SEXP x, SEXP check, SEXP arg);
 static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_available", (DL_FUNC)&vctrsn_hs_available, 0},
     {"vctrsn_hs_compile", (DL_FUNC)&vctrsn_hs_compile, 6},
-    {"vctrsn_hs_scan", (DL_FUNC)&vctrsn_hs_scan, 5},
-    {"vctrsn_hs_scan_vector", (DL_FUNC)&vctrsn_hs_scan_vector, 5},
+    {"vctrsn_hs_scan", (DL_FUNC)&vctrsn_hs_scan, 4},
+    {"vctrsn_hs_scan_vector", (DL_FUNC)&vctrsn_hs_scan_vector, 4},
     {"vctrsn_hs_stream_open", (DL_FUNC)&vctrsn_hs_stream_open, 2},
-    {"vctrsn_hs_stream_scan", (DL_FUNC)&vctrsn_hs_stream_scan, 5},
-    {"vctrsn_hs_stream_close", (DL_FUNC)&vctrsn_hs_stream_close, 4},
+    {"vctrsn_hs_stream_scan", (DL_FUNC)&vctrsn_hs_stream_scan, 4},
+    {"vctrsn_hs_stream_close", (DL_FUNC)&vctrsn_hs_stream_close, 3},
     {"vctrsn_hs_info", (DL_FUNC)&vctrsn_hs_info, 1},
     {"vctrsn_hs_database_size", (DL_FUNC)&vctrsn_hs_database_size, 1},
     {"vctrsn_hs_serialize", (DL_FUNC)&vctrsn_hs_serialize, 1},

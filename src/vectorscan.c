@@ -43,16 +43,14 @@ SEXP vctrsn_hs_compile(SEXP expressions,
 SEXP vctrsn_hs_scan(SEXP database_xptr,
                     SEXP scratch_xptr,
                     SEXP data,
-                    SEXP callback,
-                    SEXP context) {
+                    SEXP callback) {
   return unavailable();
 }
 
 SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context) {
+                           SEXP callback) {
   return unavailable();
 }
 
@@ -63,15 +61,13 @@ SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
 SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context) {
+                           SEXP callback) {
   return unavailable();
 }
 
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP scratch_xptr,
-                            SEXP callback,
-                            SEXP context) {
+                            SEXP callback) {
   return unavailable();
 }
 
@@ -108,13 +104,18 @@ typedef struct {
    (core.h). Its buffers belong to an external pointer made before the
    scan (matches_owner()), so an R error raised while they exist (the
    result's allocation, an interrupt) leaves them to its finalizer instead
-   of leaking them (#56). */
+   of leaking them (#56).
+
+   `callback` is the R wrapper from make_match_callback() (R/scan.R), called
+   as callback(id, from, to, flags): it holds the user's callback and its
+   context, so the context is passed as a value, never evaluated (#77).
+   `callback_exit`: the callback left R_ToplevelExec() other than by
+   returning (an interrupt, a restart such as "abort"). */
 typedef struct {
   SEXP callback;
-  SEXP context;
   vctrsn_matches_t *matches; /* NULL when there is a callback */
   R_xlen_t count;
-  int callback_error;
+  int callback_exit;
 } vctrsn_scan_context_t;
 
 static void database_finalizer(SEXP xptr) {
@@ -306,10 +307,12 @@ static SEXP free_owner(void) {
    a condition class per Vectorscan error code. Callers free their native
    resources first: the R function does not return. */
 static void call_r_stop(SEXP fun_name, SEXP arg1, SEXP arg2) {
-  SEXP call = PROTECT(Rf_lang3(fun_name, arg1, arg2));
-  SEXP ns = PROTECT(R_FindNamespace(Rf_mkString("vectorscan")));
+  SEXP call = PROTECT(arg2 == R_NilValue ? Rf_lang2(fun_name, arg1)
+                                         : Rf_lang3(fun_name, arg1, arg2));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
   Rf_eval(call, ns);
-  UNPROTECT(2);
+  UNPROTECT(3);
 }
 
 static void stop_hs_error(hs_error_t hs_err, const char *operation) {
@@ -379,17 +382,21 @@ typedef struct {
 } vctrsn_callback_call_t;
 
 /* Run under R_ToplevelExec(), so that nothing here, the allocations
-   included, can longjmp through Vectorscan's frames. */
+   included, can longjmp through Vectorscan's frames. The arguments are
+   values (scalars), so evaluating the call evaluates none of them. Only a
+   single TRUE stops the scan (#84): the wrapper returns isTRUE() of the
+   callback's value. */
 static void run_callback(void *data) {
   vctrsn_callback_call_t *call = (vctrsn_callback_call_t *)data;
   SEXP id_s = PROTECT(Rf_ScalarInteger((int)call->id));
   SEXP from_s = PROTECT(Rf_ScalarReal((double)call->from));
   SEXP to_s = PROTECT(Rf_ScalarReal((double)call->to));
   SEXP flags_s = PROTECT(Rf_ScalarInteger((int)call->flags));
-  SEXP expr = PROTECT(Rf_lang6(call->ctx->callback, id_s, from_s, to_s,
-                               flags_s, call->ctx->context));
+  SEXP expr =
+      PROTECT(Rf_lang5(call->ctx->callback, id_s, from_s, to_s, flags_s));
   SEXP result = Rf_eval(expr, R_GlobalEnv);
-  call->stop = Rf_asLogical(result) == TRUE;
+  call->stop = TYPEOF(result) == LGLSXP && XLENGTH(result) == 1 &&
+               LOGICAL(result)[0] == TRUE;
   UNPROTECT(5);
 }
 
@@ -407,7 +414,7 @@ static int match_handler(unsigned int id,
 
   vctrsn_callback_call_t call = {ctx, id, from, to, flags, 0};
   if (!R_ToplevelExec(run_callback, &call)) {
-    ctx->callback_error = 1;
+    ctx->callback_exit = 1;
     return 1;
   }
   return call.stop;
@@ -415,12 +422,9 @@ static int match_handler(unsigned int id,
 
 /* Starts a scan: with no callback, the external pointer that owns its
    match buffers (PROTECT it), else R_NilValue. */
-static SEXP scan_begin(vctrsn_scan_context_t *ctx,
-                       SEXP callback,
-                       SEXP context) {
+static SEXP scan_begin(vctrsn_scan_context_t *ctx, SEXP callback) {
   memset(ctx, 0, sizeof(*ctx));
   ctx->callback = callback;
-  ctx->context = context;
   if (callback != R_NilValue) {
     return R_NilValue;
   }
@@ -462,15 +466,22 @@ static SEXP matches_result(vctrsn_matches_t *m) {
   return out;
 }
 
+/* A callback left the scan other than by returning: signal_callback_exit()
+   (R/scan.R) re-signals what the callback raised, then an interrupt, after
+   the scan (#80). It does not return. */
+static void signal_callback_exit(SEXP callback) {
+  call_r_stop(Rf_install("signal_callback_exit"), callback, R_NilValue);
+}
+
 /* Every exit frees the match buffers before raising; the result is
    allocated while `owner` still holds them. */
 static SEXP finish_scan(hs_error_t hs_err,
                         vctrsn_scan_context_t *ctx,
                         SEXP owner,
                         const char *operation) {
-  if (ctx->callback_error) {
+  if (ctx->callback_exit) {
     scan_release(owner);
-    Rf_error("R callback failed during Vectorscan scan.");
+    signal_callback_exit(ctx->callback);
   }
 
   if (ctx->matches != NULL && ctx->matches->failed) {
@@ -573,12 +584,11 @@ SEXP vctrsn_hs_compile(SEXP expressions,
 SEXP vctrsn_hs_scan(SEXP database_xptr,
                     SEXP scratch_xptr,
                     SEXP data,
-                    SEXP callback,
-                    SEXP context) {
+                    SEXP callback) {
   hs_database_t *database = database_addr(database_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   vctrsn_scan_context_t ctx;
-  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
+  SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err =
       hs_scan(database, (const char *)RAW(data), (unsigned int)XLENGTH(data),
@@ -592,8 +602,7 @@ SEXP vctrsn_hs_scan(SEXP database_xptr,
 SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context) {
+                           SEXP callback) {
   hs_database_t *database = database_addr(database_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   R_xlen_t n = XLENGTH(data);
@@ -608,7 +617,7 @@ SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
   }
 
   vctrsn_scan_context_t ctx;
-  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
+  SEXP owner = PROTECT(scan_begin(&ctx, callback));
   hs_error_t hs_err = hs_scan_vector(database, blocks, lengths, (unsigned int)n,
                                      0, scratch, match_handler, &ctx);
 
@@ -644,12 +653,11 @@ SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
 SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
-                           SEXP callback,
-                           SEXP context) {
+                           SEXP callback) {
   vctrsn_stream_t *stream = stream_addr(stream_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   vctrsn_scan_context_t ctx;
-  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
+  SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err = hs_scan_stream(
       stream->stream, (const char *)RAW(data), (unsigned int)XLENGTH(data), 0,
@@ -662,12 +670,11 @@ SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
 
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP scratch_xptr,
-                            SEXP callback,
-                            SEXP context) {
+                            SEXP callback) {
   vctrsn_stream_t *stream = stream_addr(stream_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   vctrsn_scan_context_t ctx;
-  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
+  SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err =
       hs_close_stream(stream->stream, scratch, match_handler, &ctx);

@@ -93,3 +93,181 @@ test_that("non-function callbacks are rejected", {
 
   expect_error(hs_scan(db, "foo", callback = "f"), class = "vectorscan_error")
 })
+
+test_that("a callback stops the scan only by returning TRUE (#84)", {
+  skip_if_not(hs_available())
+
+  # Values asLogical() reads as TRUE, and others: none of them stops.
+  values <- list(1, 5L, 0.5, "TRUE", "T", c(TRUE, FALSE), NA, NULL, list(TRUE))
+  for (scan in names(callback_scans())) {
+    entry <- callback_scans()[[scan]]
+    expect_gt(entry$want, 1L)
+    for (value in values) {
+      calls <- 0L
+      count <- entry$run(function(...) {
+        calls <<- calls + 1L
+        value
+      })
+      info <- paste(scan, deparse(value))
+      expect_identical(calls, entry$want, info = info)
+      expect_identical(count, entry$want, info = info)
+    }
+    # A callback whose last expression is an assignment returns its value.
+    n <- 0
+    entry$run(function(...) n <<- n + 1)
+    expect_identical(n, as.numeric(entry$want), info = scan)
+    n <- 0
+    entry$run(function(...) {
+      n <<- n + 1
+      invisible(n)
+    })
+    expect_identical(n, as.numeric(entry$want), info = scan)
+
+    # TRUE, a single logical, still stops at the first match.
+    calls <- 0L
+    entry$run(function(...) {
+      calls <<- calls + 1L
+      TRUE
+    })
+    expect_identical(calls, 1L, info = scan)
+  }
+})
+
+test_that("the context reaches the callback as the value given (#77)", {
+  skip_if_not(hs_available())
+
+  contexts <- list(
+    symbol = quote(vectorscan_no_such_object),
+    call = quote(1 + 2),
+    side_effect = quote(stop("evaluated")),
+    formula = y ~ x,
+    environment = new.env(),
+    list = list(quote(a + b), as.name("pi")),
+    expression = expression(a + b),
+    null = NULL
+  )
+  for (scan in names(callback_scans())) {
+    entry <- callback_scans()[[scan]]
+    for (name in names(contexts)) {
+      seen <- list()
+      entry$run(
+        function(id, from, to, flags, context) {
+          seen <<- c(seen, list(context))
+          FALSE
+        },
+        contexts[[name]]
+      )
+      info <- paste(scan, name)
+      expect_length(seen, entry$want)
+      for (value in seen) {
+        expect_identical(value, contexts[[name]], info = info)
+      }
+    }
+  }
+})
+
+test_that("warnings and messages from a callback reach the caller (#103)", {
+  skip_if_not(hs_available())
+
+  for (scan in names(callback_scans())) {
+    entry <- callback_scans()[[scan]]
+    got <- character()
+    count <- withCallingHandlers(
+      entry$run(function(id, ...) {
+        warning("w", call. = FALSE)
+        message("m")
+        FALSE
+      }),
+      warning = function(w) {
+        got <<- c(got, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      },
+      message = function(m) {
+        got <<- c(got, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    )
+    # In the order the callback raised them, and every match was seen.
+    expect_identical(got, rep(c("w", "m\n"), entry$want), info = scan)
+    expect_identical(count, entry$want, info = scan)
+
+    expect_no_warning(suppressWarnings(entry$run(function(...) {
+      warning("w")
+      FALSE
+    })))
+    expect_no_message(suppressMessages(entry$run(function(...) {
+      message("m")
+      FALSE
+    })))
+    # The condition itself, with its class (once: TRUE stops the scan).
+    expect_warning(
+      entry$run(function(...) {
+        warning(warningCondition("classed", class = "my_warning"))
+        TRUE
+      }),
+      class = "my_warning"
+    )
+    # Raised before the callback's error, which still comes last.
+    expect_warning(
+      expect_error(
+        entry$run(function(...) {
+          warning("before")
+          stop("boom")
+        }),
+        "boom"
+      ),
+      "before"
+    )
+  }
+})
+
+test_that("a callback left by a restart is re-signalled as an interrupt (#80, #99)", {
+  skip_if_not(hs_available())
+
+  for (scan in names(callback_scans())) {
+    entry <- callback_scans()[[scan]]
+    calls <- 0L
+    got <- tryCatch(
+      entry$run(function(...) {
+        calls <<- calls + 1L
+        invokeRestart("abort")
+      }),
+      interrupt = function(c) c
+    )
+    expect_s3_class(got, "vectorscan_interrupt")
+    expect_s3_class(got, "interrupt")
+    # The scan stopped at the first call.
+    expect_identical(calls, 1L, info = scan)
+
+    # A warning raised first is re-signalled first.
+    expect_warning(
+      tryCatch(
+        entry$run(function(...) {
+          warning("first")
+          invokeRestart("abort")
+        }),
+        interrupt = function(c) NULL
+      ),
+      "first"
+    )
+
+    # Nothing is left in use: the same scan runs again.
+    expect_identical(entry$run(function(...) FALSE), entry$want, info = scan)
+  }
+})
+
+test_that("an unhandled interrupt from a callback returns to the top level (#80)", {
+  skip_if_not(hs_available())
+
+  # As an interrupt does: the "abort" restart, which withRestarts() can
+  # stand in for. (testthat reports the interrupt it sees on the way.)
+  db <- hs_compile("a")
+  expect_identical(
+    withRestarts(
+      hs_scan(db, "aa", callback = function(...) invokeRestart("abort")),
+      abort = function() "aborted"
+    ),
+    "aborted"
+  )
+  expect_identical(nrow(hs_scan(db, "aa")), 2L)
+})

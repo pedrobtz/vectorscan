@@ -55,10 +55,13 @@ check_stream <- function(stream) {
 #' @param data A raw vector or string, scanned and checked as in
 #'   [hs_scan()].
 #' @param callback Optional function called as
-#'   `callback(id, from, to, flags, context)`. Return `TRUE` to stop scanning.
-#' @param context Optional object passed to `callback`.
+#'   `callback(id, from, to, flags, context)` for each match. Return `TRUE`
+#'   (a single `TRUE`) to stop scanning; any other value continues.
+#' @param context Optional object passed to `callback` as it is, never
+#'   evaluated.
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
+#' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -75,16 +78,15 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 
   database <- stream$database
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_stream_scan,
     stream$ptr,
     database$scratch,
     as_hs_raw(data, check = utf8_check(database)),
-    callback %||% NULL,
-    context
+    callback
   )
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))
@@ -96,8 +98,13 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 #' Close a stream
 #'
 #' @inheritParams hs_stream_scan
+#' @param callback Optional function called as
+#'   `callback(id, from, to, flags, context)` for each match found at the
+#'   end of the stream. Return `TRUE` (a single `TRUE`) to report no more;
+#'   any other value continues. The stream is freed either way.
 #' @return A data frame of matches found while closing when `callback` is
 #'   `NULL`; otherwise the number of callback invocations, invisibly.
+#' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -113,16 +120,15 @@ hs_stream_close <- function(stream, callback = NULL, context = NULL) {
 
   database <- stream$database
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_stream_close,
     stream$ptr,
     database$scratch,
-    callback %||% NULL,
-    context
+    callback
   )
   stream$closed <- TRUE
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))

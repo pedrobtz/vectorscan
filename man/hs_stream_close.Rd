@@ -10,9 +10,12 @@ hs_stream_close(stream, callback = NULL, context = NULL)
 \item{stream}{An open \code{hs_stream}.}
 
 \item{callback}{Optional function called as
-\code{callback(id, from, to, flags, context)}. Return \code{TRUE} to stop scanning.}
+\code{callback(id, from, to, flags, context)} for each match found at the
+end of the stream. Return \code{TRUE} (a single \code{TRUE}) to report no more;
+any other value continues. The stream is freed either way.}
 
-\item{context}{Optional object passed to \code{callback}.}
+\item{context}{Optional object passed to \code{callback} as it is, never
+evaluated.}
 }
 \value{
 A data frame of matches found while closing when \code{callback} is
@@ -21,6 +24,27 @@ A data frame of matches found while closing when \code{callback} is
 \description{
 Close a stream
 }
+\section{Callbacks}{
+
+The callback runs inside Vectorscan's scan, where the caller's condition
+handlers and restarts cannot be reached directly, so what it raises is
+passed on once the scan has returned:
+\itemize{
+\item an error stops the scan and is re-raised as it was, with its class;
+\item warnings and messages do not stop it, and are signalled again, in the
+order they were raised, so \code{suppressWarnings()},
+\code{withCallingHandlers()} and the like around the scan see them, after
+the scan rather than while it runs;
+\item an interrupt, or a restart such as \code{invokeRestart("abort")}, stops the
+scan and is signalled as a condition of class \code{vectorscan_interrupt},
+which inherits from \code{interrupt}; unhandled, it returns to the top level
+as an interrupt does.
+}
+
+Other conditions (from \code{signalCondition()}) and restarts set up around
+the scan are not seen from inside the callback.
+}
+
 \examples{
 if (hs_available()) {
   db <- hs_database(HS_MODE_STREAM)
