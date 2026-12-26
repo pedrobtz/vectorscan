@@ -4,10 +4,15 @@
    A fixed set of trusted patterns is compiled once, in each of the three
    modes. Each input is a subject and a list of cuts:
 
-     byte 0          the number of cuts, k = byte 0 & 15; with bit 4
-                     (0x10) set, the stream is compressed and expanded
-                     into a new stream at every cut; with bit 5 (0x20),
-                     copied to a new stream at every cut
+     byte 0          bits 0 to 3: the number of cuts, k
+                     bits 4 to 6: how the stream is carried across each
+                     cut: 1 compressed and expanded into a new stream,
+                     2 copied, 3 copied onto a fresh stream with
+                     hs_reset_and_copy_stream(), 4 compressed and expanded
+                     onto a fresh stream with hs_reset_and_expand_stream(),
+                     anything else as it is
+                     bit 7: end the stream with hs_reset_stream() rather
+                     than hs_close_stream()
      bytes 1 to k    the lengths of the first k pieces (each clamped to
                      what is left of the subject)
      the rest        the subject; the last piece is whatever the cuts
@@ -82,6 +87,10 @@ static const pattern_t bytes_patterns[] = {
     {"\\s{50,100}z", 0},
     {"r.{5,9}s.{20}", SOM},
     {"(a|b)[^c]*c{2,}d", SOM},
+    {"foo[a-z]{20,30}", 0},
+    {"bar[a-z]{25,35}", 0},
+    {"x.{0,12}y.{0,12}z.{0,12}w.{0,12}v.{0,12}u", HS_FLAG_DOTALL},
+    {"(?:a|bc|def){4,9}[^a-f]{3}g", 0},
 };
 
 static const pattern_t utf8_patterns[] = {
@@ -239,11 +248,10 @@ static void report(const char *mode, const set_t *s, const match_t *a,
 }
 
 /* A stream with the same state as `st`, which is closed without
-   reporting anything: through hs_compress_stream() and
-   hs_expand_stream() (`how` 1) or hs_copy_stream() (`how` 2). */
+   reporting anything, made as byte 0 of the input says (`how`, 1 to 4). */
 static hs_stream_t *carry(const set_t *s, hs_stream_t *st, int how) {
   hs_stream_t *next = NULL;
-  if (how == 1) {
+  if (how == 1 || how == 4) {
     size_t need = 0;
     if (hs_compress_stream(st, NULL, 0, &need) != HS_INSUFFICIENT_SPACE) {
       fprintf(stderr, "fuzz_scan: hs_compress_stream() did not size\n");
@@ -253,10 +261,20 @@ static hs_stream_t *carry(const set_t *s, hs_stream_t *st, int how) {
     size_t used = 0;
     if (buf == NULL) abort();
     check(hs_compress_stream(st, buf, need, &used), "hs_compress_stream");
-    check(hs_expand_stream(s->stream, &next, buf, used), "hs_expand_stream");
+    if (how == 1) {
+      check(hs_expand_stream(s->stream, &next, buf, used), "hs_expand_stream");
+    } else {
+      check(hs_open_stream(s->stream, 0, &next), "hs_open_stream");
+      check(hs_reset_and_expand_stream(next, buf, used, NULL, NULL, NULL),
+            "hs_reset_and_expand_stream");
+    }
     free(buf);
-  } else {
+  } else if (how == 2) {
     check(hs_copy_stream(&next, st), "hs_copy_stream");
+  } else {
+    check(hs_open_stream(s->stream, 0, &next), "hs_open_stream");
+    check(hs_reset_and_copy_stream(next, st, NULL, NULL, NULL),
+          "hs_reset_and_copy_stream");
   }
   check(hs_close_stream(st, NULL, NULL, NULL), "hs_close_stream");
   return next;
@@ -264,7 +282,7 @@ static hs_stream_t *carry(const set_t *s, hs_stream_t *st, int how) {
 
 static void scan_set(const set_t *s, const char *subject, size_t n,
                      const char **pieces, const unsigned int *lengths,
-                     unsigned int npieces, int how) {
+                     unsigned int npieces, int how, int end_by_reset) {
   vctrsn_matches_t *block = new_matches();
   check(hs_scan(s->block, subject, (unsigned int)n, 0, s->scratch,
                 vctrsn_matches_handler, block),
@@ -285,10 +303,17 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
     check(hs_scan_stream(st, p, len, 0, s->scratch, vctrsn_matches_handler,
                          stream),
           "hs_scan_stream");
-    if (how && i + 1 < npieces) st = carry(s, st, how);
+    if (how >= 1 && how <= 4 && i + 1 < npieces) st = carry(s, st, how);
   }
-  check(hs_close_stream(st, s->scratch, vctrsn_matches_handler, stream),
-        "hs_close_stream");
+  if (end_by_reset) {
+    /* reports the end-of-data matches as a close does */
+    check(hs_reset_stream(st, 0, s->scratch, vctrsn_matches_handler, stream),
+          "hs_reset_stream");
+    check(hs_close_stream(st, NULL, NULL, NULL), "hs_close_stream");
+  } else {
+    check(hs_close_stream(st, s->scratch, vctrsn_matches_handler, stream),
+          "hs_close_stream");
+  }
 
   vctrsn_matches_t *vectored = new_matches();
   check(hs_scan_vector(s->vectored, pieces, lengths, npieces, 0, s->scratch,
@@ -320,7 +345,8 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) return 0;
   unsigned int k = data[0] & 15;
-  int how = (data[0] & 0x10) ? 1 : (data[0] & 0x20) ? 2 : 0;
+  int how = (data[0] >> 4) & 7;
+  int end_by_reset = (data[0] & 0x80) != 0;
   if (size < 1 + (size_t)k) return 0;
   const char *subject = (const char *)data + 1 + k;
   size_t n = size - 1 - k;
@@ -338,9 +364,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   pieces[k] = subject + at;
   lengths[k] = (unsigned int)(n - at);
 
-  scan_set(&sets[0], subject, n, pieces, lengths, k + 1, how);
+  scan_set(&sets[0], subject, n, pieces, lengths, k + 1, how, end_by_reset);
   if (vctrsn_utf8_invalid_at((const unsigned char *)subject, n) == n) {
-    scan_set(&sets[1], subject, n, pieces, lengths, k + 1, how);
+    scan_set(&sets[1], subject, n, pieces, lengths, k + 1, how, end_by_reset);
   }
   return 0;
 }
