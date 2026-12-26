@@ -294,6 +294,9 @@ Planned for 0.2.0 or later, and kept here so they are not lost:
   patch 0003 if upstream #412 covers it. Keep patch 0005 (the vermicelli
   tail over-read), now reported upstream as
   [VectorCamp/vectorscan#451](https://github.com/VectorCamp/vectorscan/issues/451).
+  Done in Stage 2 (2026-12-26): 5.4.14 contains #412, so 0003 is dropped;
+  #451 is still open and 5.4.14's vermicelli tail is unchanged, so 0005
+  stays, with 0001, 0002, 0004, 0006 and 0007, all applying cleanly.
 - **D6 (2026-12-25).** The bundled build takes its parallelism from `-jN`
   in `MAKEFLAGS`, as R's own make does, default 2. `VECTORSCAN_BUILD_JOBS`
   stays as an explicit override (Stage 1, 2026-12-25: CI sets it, and an

@@ -63,7 +63,7 @@ hs_deserialize <- function(bytes) {
   database
 }
 
-# hs_database_info() reports e.g. "Version: 5.4.13 Features: AVX2 Mode: STREAM".
+# hs_database_info() reports e.g. "Version: 5.4.14 Features: AVX2 Mode: STREAM".
 mode_from_info <- function(info) {
   mode <- regmatches(info, regexpr("Mode: [A-Z]+", info))
   switch(

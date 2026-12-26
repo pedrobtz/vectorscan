@@ -10,47 +10,39 @@ OBJCOPY="${OBJCOPY:-objcopy}"
 
 PREFIX=$1
 KEEPSYMS_IN=$2
-shift 2
+LIBCSYMS=$3
+if command -v ccache >/dev/null 2>&1; then
+    CCACHE=ccache
+else
+    CCACHE=
+fi
+
+shift 3
 # $@ contains the actual build command
-# R package patch: take the object from the argument after -o rather than
-# parsing the command line with rev(1), which minimal images lack; without
-# it the rename silently did nothing and left the dispatcher's prefixed
-# symbols undefined.
-OUT=""
-prev=""
-for arg in "$@"; do
-    if [ "$prev" = "-o" ]; then
-        OUT="$arg"
+# The output object is the argument following the last -o.
+OUT=
+_prev=
+for _arg in "$@"; do
+    if [ "${_prev}" = "-o" ]; then
+        OUT=${_arg}
     fi
-    prev="$arg"
+    _prev=${_arg}
 done
-if [ -z "$OUT" ]; then
-    echo "build_wrapper.sh: no -o output in: $*" >&2
+if [ -z "${OUT}" ]; then
+    echo "$0: could not determine the output object from the build command" >&2
     exit 1
 fi
 trap cleanup INT QUIT EXIT
 SYMSFILE=$(mktemp -p /tmp ${PREFIX}_rename.syms.XXXXX)
 KEEPSYMS=$(mktemp -p /tmp keep.syms.XXXXX)
-# find the libc used by gcc
-LIBC_SO=$("$@" --print-file-name=libc.so.6)
+
 NM_FLAG="-f"
-if [ `uname` = "FreeBSD" ]; then
-    # for freebsd, we will specify the name, 
-    # we will leave it work as is in linux
-    LIBC_SO=/lib/libc.so.7
-    # also, in BSD, the nm flag -F corresponds to the -f flag in linux.
-    NM_FLAG="-F"
-fi
-cp ${KEEPSYMS_IN} ${KEEPSYMS}
-# get all symbols from libc and turn them into patterns
-${NM} ${NM_FLAG} posix -g -D ${LIBC_SO} | sed 's/\([^ @]*\).*/^\1$/' >> ${KEEPSYMS}
+cat ${KEEPSYMS_IN} ${LIBCSYMS} >> ${KEEPSYMS}
+
 # build the object
-"$@"
-if [ ! -f "${OUT}" ]; then
-    echo "build_wrapper.sh: ${OUT} was not built" >&2
-    exit 1
-fi
-# rename the symbols in the object
+${CCACHE} "$@"
+
+# get all symbols from libc and turn them into pattern
 ${NM} ${NM_FLAG} posix -g ${OUT} | cut -f1 -d' ' | grep -v -f ${KEEPSYMS} | sed -e "s/\(.*\)/\1\ ${PREFIX}_\1/" >> ${SYMSFILE}
 if test -s ${SYMSFILE}
 then

@@ -27,10 +27,11 @@ on Ubuntu (R release) and in R-hub's clang23 container (clang 23,
 
 ## Bundled sources
 
-src/vendor/vectorscan/ is Vectorscan 5.4.13 under the BSD-3-Clause licence,
-trimmed to what is needed to build its library, with four small local
-patches (build without Ragel, build-flag and build-script fixes, and removal
-of diagnostic-suppressing pragmas). Intel Corporation, VectorCamp PC and Arm
+src/vendor/vectorscan/ is Vectorscan 5.4.14 under the BSD-3-Clause licence,
+trimmed to what is needed to build its library, with six small local
+patches (build without Ragel, build-flag fixes, removal of
+diagnostic-suppressing pragmas, and two memory-safety fixes reported
+upstream). Intel Corporation, VectorCamp PC and Arm
 Limited are credited in Authors@R as copyright holders, the upstream licence
 ships as src/vendor/vectorscan/LICENSE, and the provenance and patches are
 recorded in inst/COPYRIGHTS.

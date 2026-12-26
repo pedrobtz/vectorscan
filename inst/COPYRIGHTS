@@ -6,7 +6,7 @@ Bundled third-party sources
 
 src/vendor/vectorscan/
 
-  Vectorscan 5.4.13, https://github.com/VectorCamp/vectorscan
+  Vectorscan 5.4.14, https://github.com/VectorCamp/vectorscan
   Copyright (c) 2015, Intel Corporation (Hyperscan)
   Copyright (c) 2020, VectorCamp PC
   Copyright (c) 2021, Arm Limited
@@ -21,8 +21,6 @@ src/vendor/vectorscan/
                                           pre-generated parser sources
     0002-fat-runtime-hs-flags.patch       apply -Wno-error to the x86-64
                                           fat runtime build
-    0003-build-wrapper-without-rev.patch  fat-runtime symbol prefixing
-                                          without rev(1)
     0004-drop-diagnostic-pragmas.patch    remove the pragmas R CMD check
                                           notes
     0005-vermicelli-tail-overread.patch   stop vermicelliExec reading past

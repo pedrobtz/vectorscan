@@ -137,14 +137,17 @@ they change the vendored build.
 
 ## Vendored native code
 
-- **Vectorscan 5.4.13** (BSD-3-Clause) in `src/vendor/vectorscan`, pinned
-  by tag, commit and archive checksum in `tools/vendor/manifest.tsv`.
-  Patches in `tools/patches/vectorscan/`: 0001 Ragel optional, 0002
-  HS flags in the fat runtime, 0003 `build_wrapper.sh` without `rev`, 0004
-  drop diagnostic pragmas, 0005 vermicelli tail over-read (reported
-  upstream as VectorCamp/vectorscan#451), 0006 gough SOM slots through a
-  pointer, 0007 GCC 16's `-Warray-bounds` off for `ng_width.cpp` only.
-  Each explains itself in its header.
+- **Vectorscan 5.4.14** (BSD-3-Clause) in `src/vendor/vectorscan`, pinned
+  by tag, commit and archive checksum in `tools/vendor/manifest.tsv`, and
+  built against Boost from `BH (>= 1.93.0-1)` (upstream #420: libc++ 22
+  with an older Boost miscompiles negated classes under UTF-8). Patches in
+  `tools/patches/vectorscan/`: 0001 Ragel optional, 0002 HS flags in the
+  fat runtime, 0004 drop diagnostic pragmas, 0005 vermicelli tail
+  over-read (reported upstream as VectorCamp/vectorscan#451), 0006 gough
+  SOM slots through a pointer, 0007 GCC 16's `-Warray-bounds` off for
+  `ng_width.cpp` only. 0003 (`build_wrapper.sh` without `rev`) went
+  upstream in 5.4.14 as #412 and was dropped. Each explains itself in its
+  header.
 - **PCRE2 10.48** (BSD-3-Clause) in `src/vendor/pcre2`, a fallback when no
   system PCRE2 is found, built with hidden symbols.
 - Never edit either tree by hand: `tools/vendor/verify` (the `vendor`

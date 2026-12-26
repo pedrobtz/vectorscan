@@ -50,7 +50,7 @@ else was tuned.
 | --- | --- | --- | --- | --- | --- |
 | 0 | [Identity](#stage-0--identity) | quick | [#42](https://github.com/pedrobtz/vectorscan/issues/42) | [#50](https://github.com/pedrobtz/vectorscan/pull/50) | 2026-12-25 |
 | 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | [#51](https://github.com/pedrobtz/vectorscan/pull/51) | 2026-12-25 |
-| 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | | |
+| 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | [#52](https://github.com/pedrobtz/vectorscan/pull/52) | 2026-12-26 |
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | | |
 | 4 | [Assurance](#stage-4--assurance) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |

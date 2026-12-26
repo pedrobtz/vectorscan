@@ -1,5 +1,11 @@
 # vectorscan 0.0.0.9000
 
+- The bundled Vectorscan is updated to 5.4.14, built against Boost from
+  `BH (>= 1.93.0-1)`. With libc++ 22 or later and an older Boost, a negated
+  class such as `[^A-Za-z]` under `HS_FLAG_UTF8` matched letters
+  (VectorCamp/vectorscan#420). The fat-runtime build-script fix the package
+  carried is now upstream; the vermicelli tail over-read fix is still a
+  local patch (VectorCamp/vectorscan#451).
 - Installing on an architecture Vectorscan does not support (Wasm, 32-bit
   x86 or ARM, big-endian POWER, Windows on ARM) now fails at configure with
   a message naming the architecture, instead of building a package whose
