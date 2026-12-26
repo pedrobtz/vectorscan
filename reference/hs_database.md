@@ -30,4 +30,5 @@ An `hs_database` object.
 db <- hs_database()
 db
 #> <hs_database: empty, block mode>
+#>   patterns: 0
 ```

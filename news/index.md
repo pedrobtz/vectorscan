@@ -2,6 +2,17 @@
 
 ## vectorscan 0.0.0.9000
 
+- Printing a database shows the number of patterns and its size in bytes
+  as well as its mode, and says when a handle restored from another
+  session is no longer valid.
+- The Get started vignette is rewritten around
+  [`hs_detect()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
+  [`hs_count()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
+  [`hs_match()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
+  [`hs_extract()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
+  and
+  [`hs_capture()`](https://pedrobtz.github.io/vectorscan/reference/hs_capture.md),
+  with the low-level interface at the end.
 - The bundled Vectorscan is updated to 5.4.14, built against Boost from
   `BH (>= 1.93.0-1)`. With libc++ 22 or later and an older Boost, a
   negated class such as `[^A-Za-z]` under `HS_FLAG_UTF8` matched letters

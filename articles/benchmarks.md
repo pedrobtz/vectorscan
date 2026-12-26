@@ -123,10 +123,10 @@ results <- do.call(rbind, lapply(n_extra_grid, function(n_extra) {
 
 results
 #>   n_patterns vectorscan base_pcre base_tre
-#> 1          7      0.002     0.008    0.023
-#> 2         32      0.002     0.008    0.064
-#> 3        107      0.002     0.009    0.185
-#> 4        507      0.002     0.013    0.833
+#> 1          7      0.001     0.006    0.013
+#> 2         32      0.001     0.007    0.042
+#> 3        107      0.001     0.007    0.128
+#> 4        507      0.001     0.009    0.579
 ```
 
 Compute throughput in MB/s so the columns are easy to read.
@@ -142,10 +142,10 @@ throughput <- data.frame(
 )
 throughput
 #>   n_patterns vectorscan_mb_s base_pcre_mb_s base_tre_mb_s
-#> 1          7            85.8           21.5           7.5
-#> 2         32            85.8           21.5           2.7
-#> 3        107            85.8           19.1           0.9
-#> 4        507            85.8           13.2           0.2
+#> 1          7           171.7           28.6          13.2
+#> 2         32           171.7           24.5           4.1
+#> 3        107           171.7           24.5           1.3
+#> 4        507           171.7           19.1           0.3
 ```
 
 You should see Vectorscan stay roughly flat as rules grow, while the
@@ -181,10 +181,10 @@ size_results <- do.call(rbind, lapply(sizes, function(mult) {
 
 size_results
 #>   corpus_kb vectorscan_s base_pcre_s
-#> 1     175.3        0.002       0.009
-#> 2     876.5        0.008       0.042
-#> 3    4382.3        0.052       0.217
-#> 4   17529.3        0.182       0.873
+#> 1     175.3        0.002       0.007
+#> 2     876.5        0.005       0.031
+#> 3    4382.3        0.035       0.154
+#> 4   17529.3        0.133       0.619
 ```
 
 ## Benchmark 3 — compile cost is amortizable
@@ -216,9 +216,9 @@ data.frame(
   seconds = round(c(compile_time, load_time, scan_time), 4)
 )
 #>        step seconds
-#> 1   compile   0.027
-#> 2 save+load   0.001
-#> 3 scan once   0.002
+#> 1   compile   0.019
+#> 2 save+load   0.000
+#> 3 scan once   0.001
 ```
 
 In a real deployment you compile patterns once,
@@ -262,8 +262,8 @@ data.frame(
   seconds = round(c(cb_time, df_time), 4)
 )
 #>                        mode seconds
-#> 1    callback (counts only)   0.182
-#> 2 data frame (collects all)   0.002
+#> 1    callback (counts only)   0.126
+#> 2 data frame (collects all)   0.001
 ```
 
 On this corpus the data-frame path is dramatically faster — match

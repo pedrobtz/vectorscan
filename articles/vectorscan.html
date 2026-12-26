@@ -4,12 +4,14 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Getting started with vectorscan • vectorscan</title>
+<title>Get started with vectorscan • vectorscan</title>
 <script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Getting started with vectorscan">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Get started with vectorscan">
+<meta name="description" content="Match many patterns against many strings, and parse lines into columns.">
+<meta property="og:description" content="Match many patterns against many strings, and parse lines into columns.">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -57,7 +59,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>Getting started with vectorscan</h1>
+      <h1>Get started with vectorscan</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/pedrobtz/vectorscan/blob/main/vignettes/vectorscan.Rmd" class="external-link"><code>vignettes/vectorscan.Rmd</code></a></small>
@@ -66,320 +68,201 @@
 
     
     
-<p><code>vectorscan</code> wraps <a href="https://github.com/VectorCamp/vectorscan" class="external-link">Vectorscan</a> (the
-portable fork of Intel Hyperscan) so you can match many regular
-expressions against text at high speed from R.</p>
-<p>This vignette walks through the typical workflow:</p>
-<ol style="list-style-type: decimal">
-<li>Build a database of patterns.</li>
-<li>Compile it.</li>
-<li>Scan some data.</li>
-</ol>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://pedrobtz.github.io/vectorscan/">vectorscan</a></span><span class="op">)</span></span></code></pre></div>
+<p>We take four lines of a log and ask which of them match a set of
+rules, what matched and where, and how to turn a line into columns. The
+patterns are compiled by <a href="https://github.com/VectorCamp/vectorscan" class="external-link">Vectorscan</a> into one
+database, so each string is read once however many rules there are.</p>
 <div class="section level2">
-<h2 id="a-first-match">A first match<a class="anchor" aria-label="anchor" href="#a-first-match"></a>
+<h2 id="which-lines-match">Which lines match?<a class="anchor" aria-label="anchor" href="#which-lines-match"></a>
 </h2>
-<p>A database holds one or more compiled patterns. Patterns are given as
-a character vector, with optional ids and per-pattern flags.</p>
+<p>Here are the lines, and three rules with names:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span>mode <span class="op">=</span> <span class="va">HS_MODE_BLOCK</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, expressions <span class="op">=</span> <span class="st">"foo"</span><span class="op">)</span></span>
-<span><span class="va">db</span></span>
-<span><span class="co">#&gt; &lt;hs_database: compiled, block mode&gt;</span></span></code></pre></div>
-<p><code><a href="../reference/hs_scan.html">hs_scan()</a></code> returns a data frame with one row per match
-event.</p>
+<code class="sourceCode R"><span><span class="va">log</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  <span class="st">"2026-09-26 10:15:02 [INFO] login ok user=ada ip=10.0.0.7"</span>,</span>
+<span>  <span class="st">"2026-09-26 10:15:09 [WARN] login failed user=bob ip=203.0.113.9"</span>,</span>
+<span>  <span class="st">"2026-09-26 10:16:00 [ERROR] payment failed card=4242 4242 4242 4242"</span>,</span>
+<span>  <span class="st">"--- log rotated ---"</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">rules</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  failure <span class="op">=</span> <span class="st">"failed|ERROR"</span>,</span>
+<span>  ip <span class="op">=</span> <span class="st">"\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b"</span>,</span>
+<span>  card <span class="op">=</span> <span class="st">"\\b(?:[0-9]{4} ){3}[0-9]{4}\\b"</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/hs_verbs.html">hs_detect()</a></code> is <code><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl()</a></code> for all the rules at
+once: <code>TRUE</code> where any of them matches.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"look for foo in here"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   id from to flags</span></span>
-<span><span class="co">#&gt; 1  0   NA 12     0</span></span></code></pre></div>
-<p>The <code>from</code> column is <code>NA</code> unless the pattern
-was compiled with <code>HS_FLAG_SOM_LEFTMOST</code> (start-of-match).
-Vectorscan only tracks match end-offsets by default; opting in to
-start-of-match has a small cost.</p>
-</div>
-<div class="section level2">
-<h2 id="multiple-patterns-with-ids-and-flags">Multiple patterns with ids and flags<a class="anchor" aria-label="anchor" href="#multiple-patterns-with-ids-and-flags"></a>
-</h2>
-<p>Each pattern can carry its own integer id (so you can tell matches
-apart) and its own flags. Flags can be combined with
-<code><a href="https://rdrr.io/r/base/bitwise.html" class="external-link">bitwOr()</a></code> or <code>|</code>.</p>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_detect</a></span><span class="op">(</span><span class="va">rules</span>, <span class="va">log</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [1]  TRUE  TRUE  TRUE FALSE</span></span></code></pre></div>
+<p><code><a href="../reference/hs_verbs.html">hs_count()</a></code> counts matches. With
+<code>per_pattern = TRUE</code> there is one column per rule, named
+after it:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span></span>
-<span>  <span class="va">db</span>,</span>
-<span>  expressions <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"foo"</span>, <span class="st">"^foobar$"</span>, <span class="st">"BAR"</span><span class="op">)</span>,</span>
-<span>  ids <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10L</span>, <span class="fl">20L</span>, <span class="fl">30L</span><span class="op">)</span>,</span>
-<span>  flags <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="va">HS_FLAG_NONE</span>,</span>
-<span>    <span class="va">HS_FLAG_NONE</span>,</span>
-<span>    <span class="va">HS_FLAG_CASELESS</span> <span class="op">|</span> <span class="va">HS_FLAG_SOM_LEFTMOST</span></span>
-<span>  <span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"foobar"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   id from to flags</span></span>
-<span><span class="co">#&gt; 1 10   NA  3     0</span></span>
-<span><span class="co">#&gt; 2 30   NA  6     0</span></span>
-<span><span class="co">#&gt; 3 20   NA  6     0</span></span></code></pre></div>
-<p>Pattern <code>30</code> was compiled with
-<code>HS_FLAG_SOM_LEFTMOST</code>, so its <code>from</code> offset is
-populated; the others report <code>NA</code>.</p>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_count</a></span><span class="op">(</span><span class="va">rules</span>, <span class="va">log</span>, per_pattern <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="co">#&gt;      failure ip card</span></span>
+<span><span class="co">#&gt; [1,]       0  1    0</span></span>
+<span><span class="co">#&gt; [2,]       1  1    0</span></span>
+<span><span class="co">#&gt; [3,]       2  0    1</span></span>
+<span><span class="co">#&gt; [4,]       0  0    0</span></span></code></pre></div>
 </div>
 <div class="section level2">
-<h2 id="handling-matches-with-a-callback">Handling matches with a callback<a class="anchor" aria-label="anchor" href="#handling-matches-with-a-callback"></a>
+<h2 id="what-matched-and-where">What matched, and where?<a class="anchor" aria-label="anchor" href="#what-matched-and-where"></a>
 </h2>
-<p>For low-allocation processing, pass a callback. It is invoked once
-per match with <code>(id, from, to, flags, context)</code>. Return
-<code>TRUE</code> to stop scanning early.</p>
+<p><code><a href="../reference/hs_verbs.html">hs_match()</a></code> returns one row per match: the element of
+<code>log</code> it was found in (<code>input</code>), the rule, its
+offsets and the text.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"foo"</span>, <span class="st">"bar"</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span></span>
-<span>  <span class="va">db</span>,</span>
-<span>  <span class="st">"foo and bar and foo again"</span>,</span>
-<span>  callback <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">id</span>, <span class="va">from</span>, <span class="va">to</span>, <span class="va">flags</span>, <span class="va">context</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="va">context</span><span class="op">$</span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="va">context</span><span class="op">$</span><span class="va">hits</span> <span class="op">+</span> <span class="fl">1L</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sprintf.html" class="external-link">sprintf</a></span><span class="op">(</span><span class="st">"match id=%d at offset %d\n"</span>, <span class="va">id</span>, <span class="va">to</span><span class="op">)</span><span class="op">)</span></span>
-<span>    <span class="cn">FALSE</span></span>
-<span>  <span class="op">}</span>,</span>
-<span>  context <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/environment.html" class="external-link">new.env</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; match id=0 at offset 3</span></span>
-<span><span class="co">#&gt; match id=1 at offset 11</span></span>
-<span><span class="co">#&gt; match id=0 at offset 19</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_match</a></span><span class="op">(</span><span class="va">rules</span>, <span class="va">log</span><span class="op">)</span></span>
+<span><span class="co">#&gt;   input id pattern from to               match</span></span>
+<span><span class="co">#&gt; 1     1  1      ip   48 56            10.0.0.7</span></span>
+<span><span class="co">#&gt; 2     2  0 failure   33 39              failed</span></span>
+<span><span class="co">#&gt; 3     2  1      ip   52 63         203.0.113.9</span></span>
+<span><span class="co">#&gt; 4     3  0 failure   21 26               ERROR</span></span>
+<span><span class="co">#&gt; 5     3  0 failure   36 42              failed</span></span>
+<span><span class="co">#&gt; 6     3  2    card   48 67 4242 4242 4242 4242</span></span></code></pre></div>
+<p><code>from</code> and <code>to</code> are byte offsets counted from
+zero, so the match is bytes <code>from + 1</code> to <code>to</code>.
+<code><a href="../reference/hs_verbs.html">hs_extract()</a></code> keeps the text only, one character vector per
+line:</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_extract</a></span><span class="op">(</span><span class="va">rules</span>, <span class="va">log</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [[1]]</span></span>
+<span><span class="co">#&gt; [1] "10.0.0.7"</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; [[2]]</span></span>
+<span><span class="co">#&gt; [1] "failed"      "203.0.113.9"</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; [[3]]</span></span>
+<span><span class="co">#&gt; [1] "ERROR"               "failed"              "4242 4242 4242 4242"</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; [[4]]</span></span>
+<span><span class="co">#&gt; character(0)</span></span></code></pre></div>
+<p>One difference from <code><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl()</a></code> and its relatives matters
+here: Vectorscan reports every position at which a pattern can end. A
+repetition with nothing after it matches several times over:</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_extract</a></span><span class="op">(</span><span class="st">"[0-9]+"</span>, <span class="st">"code 404"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [[1]]</span></span>
+<span><span class="co">#&gt; [1] "4"   "40"  "404"</span></span></code></pre></div>
+<p>The word boundaries (<code>\\b</code>) in the <code>ip</code> and
+<code>card</code> rules leave each of them one place to end.</p>
 </div>
 <div class="section level2">
-<h2 id="vectored-and-streaming-modes">Vectored and streaming modes<a class="anchor" aria-label="anchor" href="#vectored-and-streaming-modes"></a>
+<h2 id="compile-once-scan-many-times">Compile once, scan many times<a class="anchor" aria-label="anchor" href="#compile-once-scan-many-times"></a>
 </h2>
-<p>Vectored mode treats a list of buffers as one logical input.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="va">HS_MODE_VECTORED</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"foobar"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_scan_vector.html">hs_scan_vector</a></span><span class="op">(</span><span class="va">db</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"foo"</span>, <span class="st">"bar"</span><span class="op">)</span><span class="op">)</span></span>
+<p>The calls above compiled <code>rules</code> every time.
+<code><a href="../reference/hs_compile.html">hs_compile()</a></code> makes a <strong>database</strong> that you can
+keep and pass in place of the patterns. Ask for
+<code>"som_leftmost"</code> (start of match) if you want
+<code>from</code> and the matched text back, because Vectorscan records
+only where a match ends unless told otherwise.</p>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">rules</span>, flags <span class="op">=</span> <span class="st">"som_leftmost"</span><span class="op">)</span></span>
+<span><span class="va">db</span></span>
+<span><span class="co">#&gt; &lt;hs_database: compiled, block mode&gt;</span></span>
+<span><span class="co">#&gt;   patterns: 3</span></span>
+<span><span class="co">#&gt;   size: 15152 bytes</span></span>
+<span><span class="fu"><a href="../reference/hs_verbs.html">hs_extract</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"retry from 198.51.100.4 failed"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; [[1]]</span></span>
+<span><span class="co">#&gt; [1] "198.51.100.4" "failed"</span></span></code></pre></div>
+<p>Printing a database shows its mode, the number of patterns and its
+size. <code><a href="../reference/hs_save.html">hs_save()</a></code> writes it to a file and
+<code><a href="../reference/hs_load.html">hs_load()</a></code> reads it back.</p>
+<p>Vectorscan has no backreferences and no lookaround. A pattern it
+cannot compile is an error that names the pattern, counting from
+zero:</p>
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"failed"</span>, <span class="st">"(\\w+) \\1"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; <span style="color: #BBBB00; font-weight: bold;">Error</span><span style="font-weight: bold;">:</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BBBB00;">!</span> Vectorscan compile error at expression 1: Back-references are unsupported.</span></span></code></pre></div>
+</div>
+<div class="section level2">
+<h2 id="turn-lines-into-columns">Turn lines into columns<a class="anchor" aria-label="anchor" href="#turn-lines-into-columns"></a>
+</h2>
+<p>The matching functions report whole matches, not the groups inside
+them. For those there is <code><a href="../reference/hs_capture.html">hs_capture()</a></code>, which returns a data
+frame with one row per line and one column per named group, using PCRE2
+instead of Vectorscan:</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">fmt</span> <span class="op">&lt;-</span> <span class="st">"^\\S+ (?&lt;time&gt;\\S+) \\[(?&lt;level&gt;\\w+)\\] (?&lt;message&gt;.*)$"</span></span>
+<span><span class="fu"><a href="../reference/hs_capture.html">hs_capture</a></span><span class="op">(</span><span class="va">fmt</span>, <span class="va">log</span><span class="op">)</span></span>
+<span><span class="co">#&gt;       time level                                 message</span></span>
+<span><span class="co">#&gt; 1 10:15:02  INFO           login ok user=ada ip=10.0.0.7</span></span>
+<span><span class="co">#&gt; 2 10:15:09  WARN    login failed user=bob ip=203.0.113.9</span></span>
+<span><span class="co">#&gt; 3 10:16:00 ERROR payment failed card=4242 4242 4242 4242</span></span>
+<span><span class="co">#&gt; 4     &lt;NA&gt;  &lt;NA&gt;                                    &lt;NA&gt;</span></span></code></pre></div>
+<p>The line that does not fit the format is a row of <code>NA</code>, so
+nothing is dropped without your seeing it. A <code>proto</code> argument
+gives the columns types, as in <code><a href="https://rdrr.io/r/utils/strcapture.html" class="external-link">utils::strcapture()</a></code>.</p>
+</div>
+<div class="section level2">
+<h2 id="the-low-level-interface">The low-level interface<a class="anchor" aria-label="anchor" href="#the-low-level-interface"></a>
+</h2>
+<p>The functions above are built on a binding of the Hyperscan C API,
+for when you need streams, callbacks or control over ids and flags. You
+make a database for one mode, compile into it, and scan one piece of
+input. The result has one row per match, with <code>from</code>
+<code>NA</code> for a pattern compiled without
+<code>HS_FLAG_SOM_LEFTMOST</code>:</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="va">HS_MODE_BLOCK</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"failed"</span>, <span class="st">"card"</span><span class="op">)</span>, ids <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10L</span>, <span class="fl">20L</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="va">log</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   id from to flags</span></span>
-<span><span class="co">#&gt; 1  0   NA  6     0</span></span></code></pre></div>
-<p>Streaming mode keeps scan state across arbitrarily many chunks, which
-is useful when input arrives over time or is too large to hold in
-memory.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<span><span class="co">#&gt; 1 10   NA 42     0</span></span>
+<span><span class="co">#&gt; 2 20   NA 47     0</span></span></code></pre></div>
+<p>A callback receives each match instead, and returns <code>TRUE</code>
+to stop the scan:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/invisible.html" class="external-link">invisible</a></span><span class="op">(</span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="va">log</span><span class="op">[</span><span class="fl">3</span><span class="op">]</span>, callback <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">id</span>, <span class="va">from</span>, <span class="va">to</span>, <span class="va">flags</span>, <span class="va">context</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/cat.html" class="external-link">cat</a></span><span class="op">(</span><span class="st">"rule"</span>, <span class="va">id</span>, <span class="st">"ends at byte"</span>, <span class="va">to</span>, <span class="st">"\n"</span><span class="op">)</span></span>
+<span>  <span class="cn">TRUE</span></span>
+<span><span class="op">}</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; rule 10 ends at byte 42</span></span></code></pre></div>
+<p>A stream-mode database finds matches that are split across chunks,
+such as reads from a connection. Close the stream when the input
+ends:</p>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="va">HS_MODE_STREAM</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"foo.*bar"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"login failed"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">stream</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_stream_open.html">hs_stream_open</a></span><span class="op">(</span><span class="va">db</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_stream_scan.html">hs_stream_scan</a></span><span class="op">(</span><span class="va">stream</span>, <span class="st">"foo"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/hs_stream_scan.html">hs_stream_scan</a></span><span class="op">(</span><span class="va">stream</span>, <span class="st">"2026-09-26 [WARN] login fa"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] id    from  to    flags</span></span>
 <span><span class="co">#&gt; &lt;0 rows&gt; (or 0-length row.names)</span></span>
-<span><span class="fu"><a href="../reference/hs_stream_scan.html">hs_stream_scan</a></span><span class="op">(</span><span class="va">stream</span>, <span class="st">" and then bar"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/hs_stream_scan.html">hs_stream_scan</a></span><span class="op">(</span><span class="va">stream</span>, <span class="st">"iled user=bob"</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   id from to flags</span></span>
-<span><span class="co">#&gt; 1  0   NA 16     0</span></span>
+<span><span class="co">#&gt; 1  0   NA 30     0</span></span>
 <span><span class="fu"><a href="../reference/hs_stream_close.html">hs_stream_close</a></span><span class="op">(</span><span class="va">stream</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] id    from  to    flags</span></span>
 <span><span class="co">#&gt; &lt;0 rows&gt; (or 0-length row.names)</span></span></code></pre></div>
-<p>Always close a stream when done; the close step also reports any
-pending matches.</p>
+<p>The third mode, <code>HS_MODE_VECTORED</code>, scans a list of
+buffers as one input with <code><a href="../reference/hs_scan_vector.html">hs_scan_vector()</a></code>.</p>
 </div>
 <div class="section level2">
-<h2 id="saving-a-compiled-database">Saving a compiled database<a class="anchor" aria-label="anchor" href="#saving-a-compiled-database"></a>
-</h2>
-<p>Compiling can be expensive. Serialize once and reload later:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"foo"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempfile</a></span><span class="op">(</span>fileext <span class="op">=</span> <span class="st">".hsdb"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_save.html">hs_save</a></span><span class="op">(</span><span class="va">db</span>, <span class="va">path</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">restored</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_load.html">hs_load</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">restored</span>, <span class="st">"foo"</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   id from to flags</span></span>
-<span><span class="co">#&gt; 1  0   NA  3     0</span></span></code></pre></div>
-</div>
-<div class="section level2">
-<h2 id="a-real-world-example-scanning-text-for-secrets-and-pii">A real-world example: scanning text for secrets and PII<a class="anchor" aria-label="anchor" href="#a-real-world-example-scanning-text-for-secrets-and-pii"></a>
-</h2>
-<p>This is where Vectorscan earns its keep. A typical secret-scanner,
-log-rule engine, or SIEM workload looks like:</p>
-<ul>
-<li>
-<strong>Many</strong> patterns (tens, hundreds, thousands).</li>
-<li>One large body of text (a log file, a git diff, a network
-payload).</li>
-<li>You want <strong>all</strong> matches with type labels, ideally in
-one pass.</li>
-</ul>
-<p>Base R would compile each regex separately and walk the text once per
-pattern: O(N_patterns × len(text)). Vectorscan compiles all patterns
-into a single automaton and walks the text <strong>once</strong>.</p>
-<div class="section level3">
-<h3 id="set-up-a-catalogue-of-patterns">Set up a catalogue of patterns<a class="anchor" aria-label="anchor" href="#set-up-a-catalogue-of-patterns"></a>
-</h3>
-<p>We tag each pattern with a stable integer <code>id</code> and a
-human-readable <code>label</code>, then compile them as a batch.
-<code>HS_FLAG_SOM_LEFTMOST</code> is added to every pattern so we can
-recover the start offset and extract the matched substring.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">patterns</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span>
-<span>  id <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">7</span>,</span>
-<span>  label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="st">"email"</span>, <span class="st">"ipv4"</span>, <span class="st">"credit_card"</span>, <span class="st">"aws_access_key"</span>,</span>
-<span>    <span class="st">"github_pat"</span>, <span class="st">"jwt"</span>, <span class="st">"us_phone"</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  regex <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="st">"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"</span>,</span>
-<span>    <span class="st">"\\b(?:[0-9]{1,3}\\.){3}[0-9]{1,3}\\b"</span>,</span>
-<span>    <span class="st">"\\b(?:[0-9]{4}[ -]?){3}[0-9]{4}\\b"</span>,</span>
-<span>    <span class="st">"\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"</span>,</span>
-<span>    <span class="st">"ghp_[0-9A-Za-z]{36}"</span>,</span>
-<span>    <span class="st">"eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"</span>,</span>
-<span>    <span class="st">"\\b[0-9]{3}[-.][0-9]{3}[-.][0-9]{4}\\b"</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  base_flags <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
-<span>    <span class="va">HS_FLAG_CASELESS</span>, <span class="va">HS_FLAG_NONE</span>, <span class="va">HS_FLAG_NONE</span>, <span class="va">HS_FLAG_NONE</span>,</span>
-<span>    <span class="va">HS_FLAG_NONE</span>, <span class="va">HS_FLAG_NONE</span>, <span class="va">HS_FLAG_NONE</span></span>
-<span>  <span class="op">)</span>,</span>
-<span>  stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span></span>
-<span>  <span class="va">db</span>,</span>
-<span>  expressions <span class="op">=</span> <span class="va">patterns</span><span class="op">$</span><span class="va">regex</span>,</span>
-<span>  ids <span class="op">=</span> <span class="va">patterns</span><span class="op">$</span><span class="va">id</span>,</span>
-<span>  flags <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/bitwise.html" class="external-link">bitwOr</a></span><span class="op">(</span><span class="va">patterns</span><span class="op">$</span><span class="va">base_flags</span>, <span class="va">HS_FLAG_SOM_LEFTMOST</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu"><a href="../reference/hs_database_size.html">hs_database_size</a></span><span class="op">(</span><span class="va">db</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 27968</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="scan-a-payload">Scan a payload<a class="anchor" aria-label="anchor" href="#scan-a-payload"></a>
-</h3>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">text</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span></span>
-<span>  <span class="st">"User signed up: alice@Example.COM from 192.168.1.42."</span>,</span>
-<span>  <span class="st">"Stripe webhook: card 4242 4242 4242 4242 charged."</span>,</span>
-<span>  <span class="st">"Leaked creds: AKIAIOSFODNN7EXAMPLE and"</span>,</span>
-<span>  <span class="st">"  ghp_1234567890abcdefghijklmnopqrstuvwxyz."</span>,</span>
-<span>  <span class="st">"Support call: 415-555-0199."</span>,</span>
-<span>  <span class="st">"JWT: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dozjgNryP4J3jVmNHl0w5N"</span>,</span>
-<span>  sep <span class="op">=</span> <span class="st">"\n"</span></span>
-<span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="va">text</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">hits</span><span class="op">)</span></span>
-<span><span class="co">#&gt;   id from  to flags</span></span>
-<span><span class="co">#&gt; 1  1   16  32     0</span></span>
-<span><span class="co">#&gt; 2  1   16  33     0</span></span>
-<span><span class="co">#&gt; 3  2   39  51     0</span></span>
-<span><span class="co">#&gt; 4  3   74  93     0</span></span>
-<span><span class="co">#&gt; 5  4  117 137     0</span></span>
-<span><span class="co">#&gt; 6  5  144 184     0</span></span></code></pre></div>
-</div>
-<div class="section level3">
-<h3 id="turn-match-events-into-a-useful-result">Turn match events into a useful result<a class="anchor" aria-label="anchor" href="#turn-match-events-into-a-useful-result"></a>
-</h3>
-<p>Vectorscan reports a match event at every position where a pattern
-<em>ends</em>, so a pattern with repetition (like the email’s
-<code>{2,}</code> TLD quantifier) can produce multiple events at the
-same start offset, one per accepted end. Most applications want the
-<strong>longest</strong> match per <code>(id, start)</code> pair. A
-two-line post-process gives that, plus the extracted substring and the
-human label:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="va">hits</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">hits</span><span class="op">$</span><span class="va">id</span>, <span class="va">hits</span><span class="op">$</span><span class="va">from</span>, <span class="op">-</span><span class="va">hits</span><span class="op">$</span><span class="va">to</span><span class="op">)</span>, <span class="op">]</span></span>
-<span><span class="va">hits</span> <span class="op">&lt;-</span> <span class="va">hits</span><span class="op">[</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/duplicated.html" class="external-link">duplicated</a></span><span class="op">(</span><span class="va">hits</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"id"</span>, <span class="st">"from"</span><span class="op">)</span><span class="op">]</span><span class="op">)</span>, <span class="op">]</span></span>
-<span></span>
-<span><span class="va">hits</span><span class="op">$</span><span class="va">label</span> <span class="op">&lt;-</span> <span class="va">patterns</span><span class="op">$</span><span class="va">label</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">hits</span><span class="op">$</span><span class="va">id</span>, <span class="va">patterns</span><span class="op">$</span><span class="va">id</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="va">hits</span><span class="op">$</span><span class="va">matched</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/substr.html" class="external-link">substring</a></span><span class="op">(</span><span class="va">text</span>, <span class="va">hits</span><span class="op">$</span><span class="va">from</span> <span class="op">+</span> <span class="fl">1L</span>, <span class="va">hits</span><span class="op">$</span><span class="va">to</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">hits</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"label"</span>, <span class="st">"from"</span>, <span class="st">"to"</span>, <span class="st">"matched"</span><span class="op">)</span><span class="op">]</span></span>
-<span><span class="co">#&gt;             label from  to</span></span>
-<span><span class="co">#&gt; 2           email   16  33</span></span>
-<span><span class="co">#&gt; 3            ipv4   39  51</span></span>
-<span><span class="co">#&gt; 4     credit_card   74  93</span></span>
-<span><span class="co">#&gt; 5  aws_access_key  117 137</span></span>
-<span><span class="co">#&gt; 6      github_pat  144 184</span></span>
-<span><span class="co">#&gt; 29            jwt  219 278</span></span>
-<span><span class="co">#&gt; 7        us_phone  200 212</span></span>
-<span><span class="co">#&gt;                                                        matched</span></span>
-<span><span class="co">#&gt; 2                                            alice@Example.COM</span></span>
-<span><span class="co">#&gt; 3                                                 192.168.1.42</span></span>
-<span><span class="co">#&gt; 4                                          4242 4242 4242 4242</span></span>
-<span><span class="co">#&gt; 5                                         AKIAIOSFODNN7EXAMPLE</span></span>
-<span><span class="co">#&gt; 6                     ghp_1234567890abcdefghijklmnopqrstuvwxyz</span></span>
-<span><span class="co">#&gt; 29 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.dozjgNryP4J3jVmNHl0w5N</span></span>
-<span><span class="co">#&gt; 7                                                 415-555-0199</span></span></code></pre></div>
-<p>Offsets are 0-based and <code>[from, to)</code> is half-open, which
-is why we use <code>from + 1L</code> when indexing into the R
-string.</p>
-</div>
-<div class="section level3">
-<h3 id="why-this-scales">Why this scales<a class="anchor" aria-label="anchor" href="#why-this-scales"></a>
-</h3>
-<p>To see why this matters for real workloads, scale the payload up and
-compare against running each pattern separately with base R.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">big_text</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="va">text</span>, <span class="fl">2000</span><span class="op">)</span>, collapse <span class="op">=</span> <span class="st">"\n"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/nchar.html" class="external-link">nchar</a></span><span class="op">(</span><span class="va">big_text</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 557999</span></span>
-<span></span>
-<span><span class="co"># Vectorscan: one pass, all patterns at once.</span></span>
-<span><span class="va">vs_time</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span><span class="op">{</span></span>
-<span>  <span class="va">vs_hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_scan.html">hs_scan</a></span><span class="op">(</span><span class="va">db</span>, <span class="va">big_text</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># Base R: one pass per pattern.</span></span>
-<span><span class="va">base_time</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.time.html" class="external-link">system.time</a></span><span class="op">(</span><span class="op">{</span></span>
-<span>  <span class="va">base_hits</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">patterns</span><span class="op">$</span><span class="va">regex</span>, <span class="kw">function</span><span class="op">(</span><span class="va">re</span><span class="op">)</span> <span class="op">{</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/regmatches.html" class="external-link">regmatches</a></span><span class="op">(</span><span class="va">big_text</span>, <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">gregexpr</a></span><span class="op">(</span><span class="va">re</span>, <span class="va">big_text</span>, perl <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span></span>
-<span>  <span class="op">}</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">vs_time</span><span class="op">[</span><span class="st">"elapsed"</span><span class="op">]</span></span>
-<span><span class="co">#&gt; elapsed </span></span>
-<span><span class="co">#&gt;   0.011</span></span>
-<span><span class="va">base_time</span><span class="op">[</span><span class="st">"elapsed"</span><span class="op">]</span></span>
-<span><span class="co">#&gt; elapsed </span></span>
-<span><span class="co">#&gt;    0.03</span></span></code></pre></div>
-<p>The gap widens as you add more patterns. With a hundred rules
-(realistic for a log-rule engine) the base-R approach pays the linear
-factor in pattern count, while Vectorscan stays close to flat: its
-automaton already encodes all of them.</p>
-</div>
-<div class="section level3">
-<h3 id="notes-on-pattern-syntax">Notes on pattern syntax<a class="anchor" aria-label="anchor" href="#notes-on-pattern-syntax"></a>
-</h3>
-<p>Vectorscan accepts a PCRE-like syntax with a few important
-restrictions:</p>
-<ul>
-<li>
-<strong>No backreferences</strong> (e.g. <code>\1</code>).</li>
-<li>
-<strong>No general lookaround</strong> (lookahead/lookbehind not
-supported in the default mode; <code>HS_FLAG_PREFILTER</code> exists for
-limited cases).</li>
-<li>Capture groups are allowed but <strong>not returned</strong> — only
-the overall match offsets are reported.</li>
-<li>A pattern can match at multiple end positions, as shown above — plan
-for it in post-processing.</li>
-</ul>
-<p>If a regex is rejected at compile time, <code><a href="../reference/hs_compile.html">hs_compile()</a></code>
-raises an informative R condition with the offending expression
-index.</p>
-</div>
-</div>
-<div class="section level2">
-<h2 id="next-steps">Next steps<a class="anchor" aria-label="anchor" href="#next-steps"></a>
+<h2 id="where-next">Where next<a class="anchor" aria-label="anchor" href="#where-next"></a>
 </h2>
 <ul>
-<li>See <code><a href="../reference/hs_compile.html">?hs_compile</a></code> for the full list of flags.</li>
-<li>See <code><a href="../reference/hs_ext.html">?hs_ext</a></code> for extended parameters such as
-<code>min_length</code> and <code>edit_distance</code> for approximate
+<li>
+<a href="https://pedrobtz.github.io/vectorscan/articles/parsing-logs.html">Parsing
+logs</a>: column types, several formats in one call, and limits for
+untrusted input.</li>
+<li>
+<code><a href="../articles/benchmarks.html">vignette("benchmarks", package = "vectorscan")</a></code>: timings
+against R’s other regular expression engines, and when not to use this
+package.</li>
+<li>
+<code><a href="../reference/hs_compile.html">?hs_compile</a></code> and <code><a href="../reference/hs_flags.html">?hs_flags</a></code>: literal
+patterns, rule tables and flags.</li>
+<li>
+<code><a href="../reference/hs_ext.html">?hs_ext</a></code>: minimum lengths, offsets and approximate
 matching.</li>
-<li>See <code>vectorscan-constants</code> for <code>HS_FLAG_*</code> and
-<code>HS_MODE_*</code> values.</li>
+<li>
+<a href="https://pedrobtz.github.io/vectorscan/reference/index.html">Reference</a>:
+every function, including serialisation and Hyperscan pattern
+files.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
