@@ -30,8 +30,10 @@ scan_subjects <- function(x, check, arg = "x") {
 # non-ASCII string in the C locale, say) marked "bytes", so they are scanned
 # as their bytes, as "bytes" strings are, and meet the UTF-8 check as bytes.
 # Translating them would replace each such byte with a "<xx>" escape and
-# scan the escapes (#82). In a UTF-8 locale native strings are UTF-8 and
-# nothing is translated.
+# scan the escapes (#82). A translation that does not give the same bytes
+# back counts as failed too: Windows' C locale strips the high bit instead
+# of failing ("caf\xc3\xa9" became "cafC)"). In a UTF-8 locale native
+# strings are UTF-8 and nothing is translated.
 untranslatable_as_bytes <- function(x) {
   if (isTRUE(l10n_info()[["UTF-8"]])) {
     return(x)
@@ -40,7 +42,9 @@ untranslatable_as_bytes <- function(x) {
   if (length(native) == 0L) {
     return(x)
   }
-  bad <- native[is.na(iconv(x[native], "", "UTF-8"))]
+  utf8 <- iconv(x[native], "", "UTF-8")
+  back <- iconv(utf8, "UTF-8", "")
+  bad <- native[is.na(utf8) | is.na(back) | back != x[native]]
   if (length(bad) > 0L) {
     as_bytes <- x[bad]
     Encoding(as_bytes) <- "bytes"

@@ -232,7 +232,10 @@ A native string that the session's locale cannot translate to UTF-8
 marked `"bytes"` in R before `vctrsn_prepare_subjects()` and scanned as its
 bytes, meeting [D8](#12-decisions) as bytes; in a UTF-8 locale nothing
 changes (2026-12-26, #82: translating it would scan `<xx>` escapes, so
-offsets were not the input's and invalid UTF-8 passed D8). A matched slice
+offsets were not the input's and invalid UTF-8 passed D8). A translation
+that does not give the same bytes back counts as failed too (2026-12-26:
+Windows' C locale strips the high bit instead of failing, so `"caf\xc3\xa9"`
+translated to `"cafC)"`). A matched slice
 is marked UTF-8 only when it is valid UTF-8, else `"bytes"`
 (2026-12-26, #90: a slice can end inside a character).
 

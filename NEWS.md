@@ -50,8 +50,9 @@ developed.
   `?vectorscan-errors` lists every class (#80).
 - In a locale that cannot translate a native string (the C locale, say),
   the verbs, `hs_capture()` and the low-level scans scan it as its bytes,
-  as a `"bytes"` string, instead of scanning `<xx>` escapes; offsets are
-  the input's bytes again and invalid UTF-8 meets the UTF-8 check (#82).
+  as a `"bytes"` string, instead of scanning `<xx>` escapes or, on
+  Windows, the string with its high bits stripped; offsets are the input's
+  bytes again and invalid UTF-8 meets the UTF-8 check (#82).
 - A pattern that turns UTF-8 on with a leading `(*UTF8)` or `(*UTF)` is
   checked for invalid UTF-8 input as one compiled with `HS_FLAG_UTF8` is
   (#83).
