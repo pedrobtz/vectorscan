@@ -7,6 +7,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Raises the condition the R function `fun` (R/errors.R) makes of `arg`,
+   or of nothing when `arg` is NULL. It does not return. */
+static void call_r_stop(const char *fun, SEXP arg) {
+  SEXP call = PROTECT(arg == NULL ? Rf_lang1(Rf_install(fun))
+                                  : Rf_lang2(Rf_install(fun), arg));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(3);
+}
+
 #ifdef HAVE_PCRE2
 
 #ifndef PCRE2_CODE_UNIT_WIDTH
@@ -54,11 +65,8 @@ static void pcre2_code_finalizer(SEXP xptr) {
    the class vectorscan_error_invalid_handle. It does not return. */
 static void stop_invalid_handle(const char *what) {
   SEXP text = PROTECT(Rf_mkString(what));
-  SEXP call = PROTECT(Rf_lang2(Rf_install("stop_invalid_handle"), text));
-  SEXP name = PROTECT(Rf_mkString("vectorscan"));
-  SEXP ns = PROTECT(R_FindNamespace(name));
-  Rf_eval(call, ns);
-  UNPROTECT(4);
+  call_r_stop("stop_invalid_handle", text);
+  UNPROTECT(1);
 }
 
 /* A malloc() for PCRE2 failed: vectorscan_error_nomem, the class of
@@ -67,6 +75,19 @@ static void stop_nomem(const char *operation) {
   SEXP code = PROTECT(Rf_ScalarInteger(-2));
   SEXP op = PROTECT(Rf_mkString(operation));
   SEXP call = PROTECT(Rf_lang3(Rf_install("stop_native_error"), code, op));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(5);
+}
+
+/* pcre2_compile() refused the pattern: vectorscan_error_compile, with the
+   offset and PCRE2's message (stop_pcre2_compile_error() in R/errors.R). */
+static void stop_pcre2_compile_error(PCRE2_SIZE offset, const char *reason) {
+  SEXP offset_s = PROTECT(Rf_ScalarInteger((int)offset));
+  SEXP reason_s = PROTECT(Rf_mkString(reason));
+  SEXP call = PROTECT(Rf_lang3(Rf_install("stop_pcre2_compile_error"),
+                               offset_s, reason_s));
   SEXP name = PROTECT(Rf_mkString("vectorscan"));
   SEXP ns = PROTECT(R_FindNamespace(name));
   Rf_eval(call, ns);
@@ -106,8 +127,7 @@ SEXP vctrsn_pcre2_compile(SEXP pattern, SEXP use_jit) {
   if (code == NULL) {
     PCRE2_UCHAR message[256];
     pcre2_get_error_message(errcode, message, sizeof(message));
-    Rf_error("Invalid pattern at offset %d: %s", (int)erroffset,
-             (const char *)message);
+    stop_pcre2_compile_error(erroffset, (const char *)message);
   }
   R_SetExternalPtrAddr(xptr, code);
 
@@ -348,8 +368,9 @@ SEXP vctrsn_pcre2_info(void) { return R_NilValue; }
 
 SEXP vctrsn_pcre2_error_message(SEXP code) { return Rf_mkString("PCRE2 unavailable"); }
 
+/* vectorscan_error_unavailable, raised by stop_no_pcre2() (R/errors.R). */
 static SEXP no_pcre2(void) {
-  Rf_error("This build of vectorscan has no PCRE2, so capture groups are unavailable.");
+  call_r_stop("stop_no_pcre2", NULL);
   return R_NilValue;
 }
 
