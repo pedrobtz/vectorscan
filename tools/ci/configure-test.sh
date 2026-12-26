@@ -157,6 +157,25 @@ expect_built() {
   fi
 }
 
+# expect_pic: Vectorscan's cmake configure call passes -fPIC in both
+# CMAKE_C_FLAGS and CMAKE_CXX_FLAGS. The fake cmake logs its arguments joined
+# by spaces, so the call is split at each " -D" to read one value at a time.
+expect_pic() {
+  defs="$(echo "$cmake_calls" | grep -- "-S src/vendor/vectorscan " |
+    head -n 1 | awk '{ n = split($0, a, " -D"); for (i = 2; i <= n; i++) print "-D" a[i] }')"
+  for lang in C CXX; do
+    value="$(echo "$defs" | grep -- "^-DCMAKE_${lang}_FLAGS=")"
+    case " $value " in
+      *" -fPIC "* | *"=-fPIC "*) ;;
+      *)
+        fail "CMAKE_${lang}_FLAGS lacks -fPIC (${value:-not passed})"
+        return
+        ;;
+    esac
+  done
+  pass
+}
+
 # expect_stubs <arch>: exit 0, no cmake call, a stub Makevars.
 expect_stubs() {
   if [ "$status" -ne 0 ]; then
@@ -252,6 +271,22 @@ for arch in AARCH64 PPC64LE; do
   run configure "$arch builds" "FAKE_MACROS=$macros"
   expect_built
 done
+
+# -- Position-independent fat runtime ----------------------------------------
+# The fat runtime's static per-microarchitecture objects are built with
+# POSITION_INDEPENDENT_CODE FALSE (cmake/build_wrapper.cmake), which overrides
+# CMAKE_POSITION_INDEPENDENT_CODE. On a compiler that does not default to PIE
+# (Fedora's GCC, CRAN's fedora-gcc flavor) they cannot be linked into
+# vectorscan.so, so configure passes -fPIC in CMAKE_<LANG>_FLAGS itself.
+# A single (not fat) build is covered by CMAKE_POSITION_INDEPENDENT_CODE.
+for arch in X86_64 AARCH64; do
+  eval "macros=\$$arch"
+  run configure "$arch: the fat runtime gets -fPIC" "FAKE_MACROS=$macros"
+  expect_pic
+done
+
+run configure "no R_HOME: the fat runtime gets -fPIC" R_HOME= FAKE_UNAME=x86_64
+expect_pic
 
 run configure "ppc64 (big-endian) refused" "FAKE_MACROS=$PPC64"
 expect_refused ppc64

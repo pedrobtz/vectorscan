@@ -298,6 +298,21 @@ build_bundled_vectorscan() {
     cmake_args="$cmake_args -DFAT_RUNTIME=OFF"
   fi
 
+  # The fat runtime's per-microarchitecture objects for the static library
+  # are built with POSITION_INDEPENDENT_CODE FALSE (add_fat_component() in
+  # cmake/build_wrapper.cmake), which overrides
+  # CMAKE_POSITION_INDEPENDENT_CODE. A compiler that defaults to PIE (Debian,
+  # Ubuntu, clang) hides that; Fedora's GCC does not, and the link of
+  # vectorscan.so then fails with "relocation R_X86_64_32S against .rodata"
+  # (CRAN's fedora-gcc flavor). -fPIC in CMAKE_<LANG>_FLAGS reaches every
+  # object, these included. Local copies, so the PCRE2 build is unchanged.
+  hs_cc_flags="$cc_flags"
+  hs_cxx_flags="$cxx_flags"
+  if [ "$fat_runtime" = yes ]; then
+    hs_cc_flags="${hs_cc_flags:+$hs_cc_flags }-fPIC"
+    hs_cxx_flags="${hs_cxx_flags:+$hs_cxx_flags }-fPIC"
+  fi
+
   if [ -n "$VECTORSCAN_CMAKE_ARGS" ]; then
     cmake_args="$cmake_args $VECTORSCAN_CMAKE_ARGS"
   fi
@@ -325,8 +340,8 @@ build_bundled_vectorscan() {
     cmake -S "$BUNDLED_SOURCE_DIR" -B "$BUNDLED_BUILD_DIR" $cmake_args \
       ${boost_root:+"-DBOOST_ROOT=$boost_root"} \
       ${boost_root:+"-DBoost_NO_SYSTEM_PATHS=ON"} \
-      ${cc_flags:+"-DCMAKE_C_FLAGS=$cc_flags"} \
-      ${cxx_flags:+"-DCMAKE_CXX_FLAGS=$cxx_flags"}
+      ${hs_cc_flags:+"-DCMAKE_C_FLAGS=$hs_cc_flags"} \
+      ${hs_cxx_flags:+"-DCMAKE_CXX_FLAGS=$hs_cxx_flags"}
   ); then
     # The failing compiler check is the last one CMake ran; show its log.
     for log in "$BUNDLED_BUILD_DIR/CMakeFiles/CMakeConfigureLog.yaml" \
