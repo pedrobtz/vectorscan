@@ -41,7 +41,7 @@ stop_invalid_utf8 <- function(index, byte, arg, check) {
   what <- if (length(index) == 1L) {
     sprintf(
       "Element %s of `%s` is not valid UTF-8 (byte %d)",
-      format(index),
+      sprintf("%.0f", index),
       arg,
       byte
     )
@@ -50,7 +50,7 @@ stop_invalid_utf8 <- function(index, byte, arg, check) {
       "%d elements of `%s` are not valid UTF-8 (the first, element %s, at byte %d)",
       length(index),
       arg,
-      format(index[[1L]]),
+      sprintf("%.0f", index[[1L]]),
       byte
     )
   }

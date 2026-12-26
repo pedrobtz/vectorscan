@@ -139,6 +139,21 @@ test_that("the error names every bad element and the byte of the first", {
   expect_match(message, "without HS_FLAG_UTF8", fixed = TRUE)
 })
 
+test_that("the message writes element numbers in full", {
+  err <- tryCatch(
+    vectorscan:::stop_invalid_utf8(1e7, 3, "x", "utf8"),
+    error = identity
+  )
+  expect_match(conditionMessage(err), "Element 10000000 of `x`", fixed = TRUE)
+  expect_identical(err$index, 10000000L)
+  err <- tryCatch(
+    vectorscan:::stop_invalid_utf8(c(2, 1e7), 1, "data[[2]]", "unknown"),
+    error = identity
+  )
+  expect_match(conditionMessage(err), "the first, element 2, at byte 1", fixed = TRUE)
+  expect_match(conditionMessage(err), "data[!validUTF8(data)] <- NA", fixed = TRUE)
+})
+
 test_that("a database with unknown flags is scanned as UTF-8", {
   skip_if_not(hs_available())
   bytes <- hs_serialize(hs_compile("a"))
