@@ -71,6 +71,11 @@ SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
   return unavailable();
 }
 
+/* No stream can be opened without Vectorscan, so any is a copy. */
+SEXP vctrsn_hs_stream_state(SEXP stream_xptr) {
+  return Rf_mkString("invalid");
+}
+
 SEXP vctrsn_hs_info(SEXP database_xptr) { return unavailable(); }
 
 SEXP vctrsn_hs_database_size(SEXP database_xptr) { return unavailable(); }
@@ -94,10 +99,19 @@ SEXP vctrsn_test_matches(SEXP fail_next) { return Rf_ScalarInteger(0); }
 #include <hs/hs.h>
 
 /* The stream borrows no scratch: scans and close are given the scratch of
-   the database snapshot the stream's external pointer protects (#26). */
+   the database snapshot the stream's external pointer protects (#26).
+
+   `stopped`: a scan of it was terminated (a callback returned TRUE, raised
+   an error or was interrupted, or its matches could not be kept), after
+   which Vectorscan scans and reports nothing more on it. A later scan is
+   refused with HS_SCAN_TERMINATED and a close only frees it (#73).
+   `closed`: Vectorscan has freed it; set only when hs_close_stream()
+   succeeded (#76). This struct is the stream's state; R reads it with
+   vctrsn_hs_stream_state(). */
 typedef struct {
   hs_stream_t *stream;
   int closed;
+  int stopped;
 } vctrsn_stream_t;
 
 /* Matches collected by a scan without a callback: a vctrsn_matches_t
@@ -636,6 +650,7 @@ SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
   vctrsn_stream_t *wrapper = R_Calloc(1, vctrsn_stream_t);
   wrapper->stream = NULL;
   wrapper->closed = 1;
+  wrapper->stopped = 0;
   R_SetExternalPtrAddr(xptr, wrapper);
 
   hs_stream_t *stream = NULL;
@@ -650,24 +665,37 @@ SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
   return xptr;
 }
 
+/* A stopped stream is refused, as Vectorscan would refuse it; a scan
+   Vectorscan terminated (a callback stopped it, or its matches could not be
+   kept) stops the stream before anything is raised (#73). */
 SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
                            SEXP scratch_xptr,
                            SEXP data,
                            SEXP callback) {
   vctrsn_stream_t *stream = stream_addr(stream_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
+  if (stream->stopped) {
+    stop_hs_error(HS_SCAN_TERMINATED, "stream scan");
+  }
   vctrsn_scan_context_t ctx;
   SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err = hs_scan_stream(
       stream->stream, (const char *)RAW(data), (unsigned int)XLENGTH(data), 0,
       scratch, match_handler, &ctx);
+  if (hs_err == HS_SCAN_TERMINATED) {
+    stream->stopped = 1;
+  }
 
   SEXP out = finish_scan(hs_err, &ctx, owner, "stream scan");
   UNPROTECT(1);
   return out;
 }
 
+/* The stream is closed only once hs_close_stream() has freed it: on
+   failure (HS_SCRATCH_IN_USE from a callback on the same database) it stays
+   open, so a later close works (#76). A stopped stream has no matches to
+   report, so it is freed without the handler, and gives none (#73). */
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP scratch_xptr,
                             SEXP callback) {
@@ -677,13 +705,34 @@ SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
   SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err =
-      hs_close_stream(stream->stream, scratch, match_handler, &ctx);
-  stream->closed = 1;
-  stream->stream = NULL;
+      stream->stopped
+          ? hs_close_stream(stream->stream, NULL, NULL, NULL)
+          : hs_close_stream(stream->stream, scratch, match_handler, &ctx);
+  if (hs_err == HS_SUCCESS) {
+    stream->closed = 1;
+    stream->stream = NULL;
+  }
 
   SEXP out = finish_scan(hs_err, &ctx, owner, "stream close");
   UNPROTECT(1);
   return out;
+}
+
+/* "open", "stopped" or "closed"; "invalid" for a pointer with no stream
+   behind it (a copy restored by readRDS()), so that print() never fails
+   (#106). */
+SEXP vctrsn_hs_stream_state(SEXP stream_xptr) {
+  if (TYPEOF(stream_xptr) != EXTPTRSXP) {
+    return Rf_mkString("invalid");
+  }
+  vctrsn_stream_t *stream = (vctrsn_stream_t *)R_ExternalPtrAddr(stream_xptr);
+  if (stream == NULL) {
+    return Rf_mkString("invalid");
+  }
+  if (stream->closed) {
+    return Rf_mkString("closed");
+  }
+  return Rf_mkString(stream->stopped ? "stopped" : "open");
 }
 
 SEXP vctrsn_hs_info(SEXP database_xptr) {

@@ -14,7 +14,8 @@ hs_stream_scan(stream, data, callback = NULL, context = NULL)
 
 \item{callback}{Optional function called as
 \code{callback(id, from, to, flags, context)} for each match. Return \code{TRUE}
-(a single \code{TRUE}) to stop scanning; any other value continues.}
+(a single \code{TRUE}) to stop scanning, which ends the stream; any other
+value continues.}
 
 \item{context}{Optional object passed to \code{callback} as it is, never
 evaluated.}
@@ -24,7 +25,12 @@ A data frame of matches when \code{callback} is \code{NULL}; otherwise the
 number of callback invocations, invisibly.
 }
 \description{
-Scan a stream chunk
+A callback that stops the scan, by returning \code{TRUE} or by an error or an
+interrupt, ends the stream: Vectorscan scans nothing more on it, so a
+later \code{hs_stream_scan()} fails with an error of class
+\code{vectorscan_error_scan_terminated}, and \code{\link[=hs_stream_close]{hs_stream_close()}} frees it and
+returns no matches. \code{print()} shows such a stream as stopped. So does a
+scan whose matches could not be kept for lack of memory.
 }
 \section{Callbacks}{
 

@@ -192,3 +192,112 @@ test_that("HS_MODE_SOM_HORIZON_SMALL straddles its 2^16-byte horizon (#40)", {
     expect_identical(m$to, 2 + 2^18, info = info(2^18))
   }
 })
+
+test_that("a stream a callback stopped refuses further scans (#73)", {
+  skip_if_not(hs_available())
+
+  db <- hs_compile(hs_database(HS_MODE_STREAM), c("a", "a$"))
+
+  # Stopped by returning TRUE, then scanned: the documented class, with or
+  # without a callback, and print() says so.
+  stream <- hs_stream_open(db)
+  expect_identical(
+    hs_stream_scan(stream, "aa", callback = function(...) TRUE),
+    1L
+  )
+  expect_output(print(stream), "stopped")
+  expect_error(
+    hs_stream_scan(stream, "aaaa"),
+    class = "vectorscan_error_scan_terminated"
+  )
+  expect_error(
+    hs_stream_scan(stream, "aaaa", callback = function(...) FALSE),
+    class = "vectorscan_error_scan_terminated"
+  )
+  # Closing frees it and returns no matches; then it is closed.
+  expect_identical(nrow(hs_stream_close(stream)), 0L)
+  expect_output(print(stream), "closed")
+  expect_error(hs_stream_scan(stream, "a"), "already closed")
+
+  # Stopped, then closed with a callback: Vectorscan has nothing to report,
+  # where an open stream reports the a$ match.
+  stream <- hs_stream_open(db)
+  hs_stream_scan(stream, "a", callback = function(...) TRUE)
+  calls <- 0L
+  count <- hs_stream_close(stream, callback = function(...) {
+    calls <<- calls + 1L
+    FALSE
+  })
+  expect_identical(c(count, calls), c(0L, 0L))
+
+  # Stopped by an error in the callback, then scanned.
+  stream <- hs_stream_open(db)
+  expect_error(
+    hs_stream_scan(stream, "a", callback = function(...) stop("transient")),
+    "transient"
+  )
+  expect_output(print(stream), "stopped")
+  expect_error(
+    hs_stream_scan(stream, "a"),
+    class = "vectorscan_error_scan_terminated"
+  )
+  expect_identical(nrow(hs_stream_close(stream)), 0L)
+
+  # A callback that returns FALSE leaves the stream open, scanning as a
+  # stream that had no callback does.
+  stream <- hs_stream_open(db)
+  plain <- hs_stream_open(db)
+  hs_stream_scan(stream, "aa", callback = function(...) FALSE)
+  hs_stream_scan(plain, "aa")
+  expect_output(print(stream), "open")
+  expect_identical(hs_stream_scan(stream, "aa"), hs_stream_scan(plain, "aa"))
+  expect_identical(hs_stream_close(stream), hs_stream_close(plain))
+})
+
+test_that("a close that fails leaves the stream open (#76)", {
+  skip_if_not(hs_available())
+
+  db <- hs_database(HS_MODE_STREAM)
+  hs_compile(db, c("foo", "bar$"))
+  s1 <- hs_stream_open(db)
+  s2 <- hs_stream_open(db)
+  hs_stream_scan(s2, "xx bar")
+
+  # Closing s2 from a callback of a scan on the same database finds the
+  # scratch in use; s2 stays open.
+  err <- NULL
+  hs_stream_scan(s1, "foo", callback = function(...) {
+    err <<- tryCatch(hs_stream_close(s2), error = function(e) e)
+    FALSE
+  })
+  expect_s3_class(err, "vectorscan_error_scratch_in_use")
+  expect_output(print(s2), "open")
+
+  # A later close works, and returns the match that was pending.
+  out <- hs_stream_close(s2)
+  expect_identical(out$id, 1L)
+  expect_identical(out$to, 6)
+  expect_output(print(s2), "closed")
+  expect_identical(nrow(hs_stream_close(s1)), 0L)
+})
+
+test_that("print() reports a stream restored by readRDS() as invalid (#106)", {
+  skip_if_not(hs_available())
+
+  db <- hs_compile(hs_database(HS_MODE_STREAM), "foo")
+  stream <- hs_stream_open(db)
+  copy <- restored(stream)
+
+  expect_output(print(copy), "invalid")
+  expect_error(
+    hs_stream_scan(copy, "foo"),
+    class = "vectorscan_error_invalid_handle"
+  )
+  expect_error(
+    hs_stream_close(copy),
+    class = "vectorscan_error_invalid_handle"
+  )
+  expect_output(print(stream), "open")
+  expect_identical(nrow(hs_stream_scan(stream, "foo")), 1L)
+  hs_stream_close(stream)
+})

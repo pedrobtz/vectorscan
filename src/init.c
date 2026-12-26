@@ -25,6 +25,7 @@ SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP scratch_xptr,
                             SEXP callback);
+SEXP vctrsn_hs_stream_state(SEXP stream_xptr);
 SEXP vctrsn_hs_info(SEXP database_xptr);
 SEXP vctrsn_hs_database_size(SEXP database_xptr);
 SEXP vctrsn_hs_serialize(SEXP database_xptr);
@@ -53,6 +54,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_stream_open", (DL_FUNC)&vctrsn_hs_stream_open, 2},
     {"vctrsn_hs_stream_scan", (DL_FUNC)&vctrsn_hs_stream_scan, 4},
     {"vctrsn_hs_stream_close", (DL_FUNC)&vctrsn_hs_stream_close, 3},
+    {"vctrsn_hs_stream_state", (DL_FUNC)&vctrsn_hs_stream_state, 1},
     {"vctrsn_hs_info", (DL_FUNC)&vctrsn_hs_info, 1},
     {"vctrsn_hs_database_size", (DL_FUNC)&vctrsn_hs_database_size, 1},
     {"vctrsn_hs_serialize", (DL_FUNC)&vctrsn_hs_serialize, 1},

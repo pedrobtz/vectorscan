@@ -22,7 +22,12 @@ A data frame of matches found while closing when \code{callback} is
 \code{NULL}; otherwise the number of callback invocations, invisibly.
 }
 \description{
-Close a stream
+Reports the matches that are only known at the end of the stream (a
+pattern anchored with \code{$}, say) and frees the stream. A stream a callback
+stopped (see \code{\link[=hs_stream_scan]{hs_stream_scan()}}) has none to report: closing it only
+frees it. A close that fails, as one called from a callback of a scan on
+the same database does (\code{vectorscan_error_scratch_in_use}), leaves the
+stream open, so a later close still works.
 }
 \section{Callbacks}{
 
