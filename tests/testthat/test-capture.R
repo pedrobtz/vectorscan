@@ -1,21 +1,5 @@
 skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
 
-log_lines <- c(
-  "2026-09-26 10:15:02.117 [INFO] api.server:42 - listening on :8080",
-  "2026-09-26 10:15:07.901 [WARN] db.pool:118 - slow query took 1.8s",
-  "garbage line without the format",
-  NA,
-  "2026-09-26 10:16:00.004 [ERROR] auth.jwt:77 - token expired for user 12"
-)
-fmt <- "^(\\S+ \\S+) \\[(\\w+)\\] ([^ :]+):(\\d+) - (.*)$"
-proto <- data.frame(
-  timestamp = character(),
-  level = character(),
-  location = character(),
-  line = integer(),
-  text = character()
-)
-
 test_that("hs_capture() equals utils::strcapture() on a log", {
   expect_identical(
     hs_capture(fmt, log_lines, proto),

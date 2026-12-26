@@ -39,14 +39,6 @@ test_that("native stubs fail clearly when unavailable", {
   })
 })
 
-# The size depends on the Vectorscan version and the CPU, so the snapshots
-# hide the number; the tests compare it with hs_database_size().
-hide_size <- function(lines) sub("size: [0-9]+ bytes", "size: <n> bytes", lines)
-
-size_line <- function(database) {
-  sprintf("  size: %.0f bytes", hs_database_size(database))
-}
-
 test_that("print() describes an empty database", {
   expect_snapshot(print(hs_database()))
   expect_snapshot(print(hs_database(HS_MODE_STREAM)))

@@ -1,27 +1,4 @@
 skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
-capture_many <- vectorscan:::capture_many
-
-# What base R reports for the same pattern and input, in capture_many()'s
-# shape: an unset group (start 0 in regexec()) is NA.
-regexec_groups <- function(pattern, x, ncap) {
-  m <- regexec(pattern, x, perl = TRUE)
-  lapply(seq_len(ncap), function(g) {
-    vapply(
-      seq_along(x),
-      function(i) {
-        if (is.na(x[[i]]) || m[[i]][[1]] == -1L || m[[i]][[g + 1L]] == 0L) {
-          return(NA_character_)
-        }
-        substr(
-          x[[i]],
-          m[[i]][[g + 1L]],
-          m[[i]][[g + 1L]] + attr(m[[i]], "match.length")[[g + 1L]] - 1L
-        )
-      },
-      character(1)
-    )
-  })
-}
 
 test_that("groups, names and non-matches", {
   out <- capture_many(
