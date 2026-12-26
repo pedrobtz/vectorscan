@@ -114,6 +114,11 @@ Two layers, bridged by `.Call`:
   snapshot of its database (`snapshot_database()`), not the handle, so a
   recompile cannot free what the stream scans with (#26). Scans use the
   same snapshot.
+- **The fat runtime needs `-fPIC` from configure.** Vectorscan builds its
+  static fat-runtime objects with `POSITION_INDEPENDENT_CODE FALSE`, so
+  `CMAKE_POSITION_INDEPENDENT_CODE` does not reach them; only a compiler
+  that defaults to PIE hides it. `tools/ci/configure-test.sh` asserts the
+  flag (#66).
 - **`src/core.c` includes neither R's headers nor Vectorscan's.** The C
   tests and the fuzz target compile it without R; anything that needs
   either belongs in `vectorscan.c` or `utf8.c`.
@@ -130,14 +135,18 @@ Two layers, bridged by `.Call`:
   and `regexec(perl = TRUE)` for capture groups, the PCRE2 interpreter for
   its JIT, round trips for serialisation. `.agents/assurance.md` lists
   them and the gaps.
+- `tests/testthat.R` runs the suite only when testthat is installed: the
+  `nosuggests` leg (Fedora GCC, CRAN's fedora-gcc toolchain) checks the
+  package without its Suggests.
 - `tools/sanitizer-exercise.R` is run by the ASan containers rather than
   testthat: it uses base R only.
 
 ## Continuous integration
 
-Shared r-actions callers: `R-CMD-check.yaml` (with a Windows R-devel row in
-the full profile), `native-checks.yaml` (sanitizers, valgrind, lto, rchk,
-cran-special), `gctorture.yaml` (wide step under a 10-minute budget on pull
+Shared r-actions callers: `R-CMD-check.yaml` (with a Windows R-devel row
+and the `nosuggests` and `nold` legs in the full profile),
+`native-checks.yaml` (sanitizers, valgrind, lto, rchk, cran-special),
+`gctorture.yaml` (wide step under a 10-minute budget on pull
 requests; step 100 daily at 04:52 UTC and on dispatch), `coverage.yaml`
 (pinned to a commit, as it holds a write token), `assurance.yaml`,
 `vendor.yaml`, `vendor-upstream.yaml`, `pkgdown.yaml`, `alloc-failure.yaml`,
