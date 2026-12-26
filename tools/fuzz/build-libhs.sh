@@ -27,6 +27,12 @@
 #   names a directory with include/boost. BH 1.93.0-1 or later is what the
 #   package needs (upstream #420).
 #
+# - under UBSan, alignment checks are off inside libhs, because FDR's inner
+#   loop (fdr/x86/fdr_impl.h and fdr/arm/fdr_impl.h, get_conf_stride())
+#   dereferences a misaligned u64a pointer on every scan (#62), which
+#   would stop every fuzz run at its first input. The harness keeps them.
+#   VECTORSCAN_FUZZ_ALIGNMENT=true keeps them in libhs too, to see #62.
+#
 # Ragel is not needed: patch 0001 makes the build use the pre-generated
 # src/parser/*.rl.cpp when ragel is missing, and it should be, so that the
 # parser that is fuzzed is the one the package ships.
@@ -46,6 +52,14 @@ cxx=${FUZZ_CXX:-${CXX:-c++}}
 cflags=${FUZZ_CFLAGS:-${CFLAGS:-}}
 cxxflags=${FUZZ_CXXFLAGS:-${CXXFLAGS:-}}
 jobs=${VECTORSCAN_BUILD_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
+
+case "$cflags $cxxflags" in
+  *-fsanitize=*undefined*)
+    if [ "${VECTORSCAN_FUZZ_ALIGNMENT:-false}" != true ]; then
+      cflags="$cflags -fno-sanitize=alignment"
+      cxxflags="$cxxflags -fno-sanitize=alignment"
+    fi ;;
+esac
 
 bh_version=${BH_VERSION:-1.93.0-1}
 bh_sha256=${BH_SHA256:-8aa09ee282e965a33ab7e79991c7e96cb5045ed11adff9acc26f6efc8980fb95}
