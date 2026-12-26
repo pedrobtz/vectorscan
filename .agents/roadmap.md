@@ -56,7 +56,7 @@ else was tuned.
 | 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | [#65](https://github.com/pedrobtz/vectorscan/pull/65) | 2026-12-26 |
-| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | 2026-12-26 |
+| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | [#69](https://github.com/pedrobtz/vectorscan/pull/69) | 2026-12-26 |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
 <!-- markdownlint-enable MD013 -->
 
