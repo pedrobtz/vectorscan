@@ -113,8 +113,8 @@ developed.
   `hs_ext()`'s return (#108).
 - Scanning an empty raw vector (`hs_scan(db, raw())`, an empty block or
   stream chunk) no longer hands Vectorscan R's placeholder pointer for
-  empty vectors, on which its prefetch arithmetic wrapped around: undefined
-  behaviour that UBSan reports (#124).
+  empty vectors, from which Vectorscan computed an address that wrapped
+  around: undefined behavior (#124).
 - When an allocation fails in `hs_compile()`, the error is R's
   out-of-memory error: the leading `(*UTF8)` verbs are no longer read with
   R's TRE regular expressions, which stopped on an assertion or crashed
