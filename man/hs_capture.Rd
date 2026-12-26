@@ -127,6 +127,7 @@ make them \code{NA} (\code{x[!validUTF8(x)] <- NA}) or repair them
 }
 
 \examples{
+\dontshow{if (!is.null(vectorscan:::pcre2_info())) withAutoprint(\{ # examplesIf}
 lines <- c(
   "2026-09-26 10:15:02 [INFO] api.server:42 - listening",
   "not a log line",
@@ -151,6 +152,7 @@ hs_capture(c(
   http = "^(?<method>[A-Z]+) (?<path>\\\\S+) (?<status>\\\\d{3})$",
   audit = "^user=(?<user>\\\\w+) action=(?<action>\\\\w+)$"
 ), mixed)
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \link[=hs_verbs]{hs_detect()} and friends for matching many patterns at once.

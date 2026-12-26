@@ -31,7 +31,12 @@ test_that("depth_limit bounds deep recursion; the defaults do not", {
 })
 
 test_that("the interpreter and JIT give identical results", {
-  set.seed(11)
+  # Without JIT both sides would be the interpreter (#95).
+  skip_if_not(
+    isTRUE(hs_capture_compile("(a)", jit = TRUE)$jit),
+    "PCRE2 without JIT: the comparison would be the interpreter with itself"
+  )
+  withr::local_seed(11)
   alphabet <- c(strsplit("abcdxy12 ,=", "")[[1]], "é")
   x <- c(
     NA,
@@ -50,9 +55,11 @@ test_that("the interpreter and JIT give identical results", {
     "(?<k>[a-c]{2})(?<v>.)?",
     "(x)|(y)"
   )) {
+    jit <- hs_capture_compile(p, jit = TRUE)
+    expect_true(jit$jit, info = p)
     expect_identical(
       hs_capture(hs_capture_compile(p, jit = FALSE), x),
-      hs_capture(hs_capture_compile(p, jit = TRUE), x),
+      hs_capture(jit, x),
       info = p
     )
   }
@@ -148,12 +155,8 @@ test_that("match_limit and depth_limit reach PCRE2 exactly (#38)", {
     "interpreter"
   )
 
-  jit <- hs_capture_compile(pattern, jit = TRUE)
-  skip_if_not(isTRUE(jit$jit), "PCRE2 without JIT")
-  straddle(jit, 4, "match_limit", "match limit exceeded", "JIT")
-  expect_identical(hs_capture(jit, subject, depth_limit = 1)$V1, "ab")
-
-  # The largest limit R can give survives the conversion to uint32_t.
+  # The largest limit R can give survives the conversion to uint32_t. Before
+  # the JIT skip, so that it runs where PCRE2 has no JIT too (#95).
   expect_identical(
     hs_capture(interpreted, subject, match_limit = .Machine$integer.max)$V1,
     "ab"
@@ -162,6 +165,11 @@ test_that("match_limit and depth_limit reach PCRE2 exactly (#38)", {
     hs_capture(interpreted, subject, depth_limit = .Machine$integer.max)$V1,
     "ab"
   )
+
+  jit <- hs_capture_compile(pattern, jit = TRUE)
+  skip_if_not(isTRUE(jit$jit), "PCRE2 without JIT")
+  straddle(jit, 4, "match_limit", "match limit exceeded", "JIT")
+  expect_identical(hs_capture(jit, subject, depth_limit = 1)$V1, "ab")
 })
 
 test_that("a rule set passes match_limit to each rule exactly (#38)", {
