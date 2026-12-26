@@ -33,7 +33,7 @@ Depends:
 Imports:
     methods
 LinkingTo:
-    BH
+    BH (>= 1.93.0-1)
 Suggests:
     knitr,
     rmarkdown,

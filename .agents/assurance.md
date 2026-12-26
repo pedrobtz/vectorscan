@@ -65,6 +65,8 @@ One row per boundary the package crosses. An oracle knows the answer:
 | Capture groups, one pattern | `utils::strcapture(perl = TRUE)` on a log; `regexec(perl = TRUE)` on random strings | tests/testthat/test-capture.R, test-capture-loop.R |
 | Capture groups, rule sets | every rule tried in order with `regexec(perl = TRUE)` | tests/testthat/test-capture-rules.R |
 | PCRE2 JIT | the interpreter (`jit = FALSE`) on random strings | tests/testthat/test-capture-hardening.R |
+| Character classes under HS_FLAG_UTF8 (Boost.ICL with libc++ 22, upstream #420) | `grepl(perl = TRUE)` on `[^A-Za-z]` over letters, digits and non-ASCII | tests/testthat/test-inputs.R |
+| `HS_FLAG_*`, `HS_MODE_*`, `HS_EXT_FLAG_*` against `hs_compile.h` | the values parsed from the vendored header, both directions | tests/testthat/test-parity.R |
 | Scan input under HS_FLAG_UTF8 (verbs, rule-set prefilter) | invalid UTF-8 elements are refused or skipped before Vectorscan sees them, compared with validUTF8() | gap #35 |
 <!-- markdownlint-enable MD013 -->
 
