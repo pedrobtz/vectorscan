@@ -108,3 +108,44 @@ test_that("streams need a stream-mode database", {
 
   expect_error(hs_stream_open(db))
 })
+
+test_that("a stream stays on its database after a recompile (#26)", {
+  skip_if_not(hs_available())
+
+  db <- hs_database(bitwOr(HS_MODE_STREAM, HS_MODE_SOM_HORIZON_LARGE))
+  hs_compile(db, "foo.*bar", ids = 7L, flags = HS_FLAG_SOM_LEFTMOST)
+  stream <- hs_stream_open(db)
+  expect_equal(nrow(hs_stream_scan(stream, "foo")), 0L)
+
+  hs_compile(db, "zzz", ids = 1L)
+  invisible(gc())
+  invisible(gc())
+
+  # The stream reports the original database's match, with its id and its
+  # start offset (from the original's HS_FLAG_SOM_LEFTMOST), and closes.
+  matches <- hs_stream_scan(stream, "bar")
+  expect_identical(matches$id, 7L)
+  expect_identical(matches$from, 0)
+  expect_identical(matches$to, 6)
+  expect_identical(nrow(hs_stream_close(stream)), 0L)
+
+  # The recompiled database is unaffected.
+  fresh <- hs_stream_open(db)
+  expect_identical(hs_stream_scan(fresh, "foo bar zzz")$id, 1L)
+  hs_stream_close(fresh)
+})
+
+test_that("an unclosed stream on a replaced database is finalized (#26)", {
+  skip_if_not(hs_available())
+
+  db <- hs_database(HS_MODE_STREAM)
+  hs_compile(db, "foo")
+  stream <- hs_stream_open(db)
+  hs_stream_scan(stream, "foo")
+  hs_compile(db, "bar")
+  rm(stream)
+  expect_no_error(invisible(gc()))
+  fresh <- hs_stream_open(db)
+  expect_identical(nrow(hs_stream_scan(fresh, "bar")), 1L)
+  hs_stream_close(fresh)
+})

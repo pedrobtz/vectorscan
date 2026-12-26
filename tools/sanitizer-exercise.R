@@ -303,6 +303,30 @@ check(
   )
 )
 
+# A recompile with a stream open: the stream stays on the database it was
+# opened on, which must outlive the gc() that frees the handle's old
+# pointers everywhere else (#26). Under ASan a stream left on the freed
+# database is a heap-use-after-free.
+local({
+  rdb <- hs_database(HS_MODE_STREAM)
+  hs_compile(rdb, "foo.*bar", ids = 7L)
+  s <- hs_stream_open(rdb)
+  hs_stream_scan(s, "foo")
+  hs_compile(rdb, "zzz")
+  invisible(gc())
+  m <- hs_stream_scan(s, "bar")
+  check("stream after recompile keeps its match (#26)", identical(m$id, 7L))
+  check(
+    "stream after recompile closes (#26)",
+    identical(nrow(hs_stream_close(s)), 0L)
+  )
+  s2 <- hs_stream_open(rdb)
+  hs_stream_scan(s2, "foo")
+  hs_compile(rdb, "bar")
+  rm(s2)
+  invisible(gc())
+})
+
 cat("-- literals, flag strings, pattern files --------------------------\n")
 
 lit <- hs_compile(c("a.b", "(x", "caf\u00e9"), flags = "iL", literal = TRUE)
