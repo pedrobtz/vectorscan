@@ -56,7 +56,7 @@ else was tuned.
 | 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | [#65](https://github.com/pedrobtz/vectorscan/pull/65) | 2026-12-26 |
-| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | [#69](https://github.com/pedrobtz/vectorscan/pull/69) | 2026-12-26 |
+| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | [#69](https://github.com/pedrobtz/vectorscan/pull/69), [#71](https://github.com/pedrobtz/vectorscan/pull/71) | 2026-12-26 |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
 <!-- markdownlint-enable MD013 -->
 
@@ -535,6 +535,13 @@ runs carried a NOTE on the CRLF line endings of the generated
 `hs_version.h`; `configure.win` now converts it. Finding `cmake` in the
 macOS app bundle is CRAN work and moved under "After 0.1.0"
 ([#68](https://github.com/pedrobtz/vectorscan/issues/68)).
+
+The full set on the first merge commit (`3ec809a`) was red in `fuzz`: a
+parallel build could fail copying the pre-generated parser sources, a race
+in patch 0001 that an install could hit too. The stage was reopened; patch
+0008 now copies them at configure time, and `tools/ci/ragel-test.sh`
+checks it
+([#70](https://github.com/pedrobtz/vectorscan/issues/70)).
 
 **Design.** [D2](design.md#12-decisions).
 

@@ -31,6 +31,9 @@ src/vendor/vectorscan/
     0007-gcc16-array-bounds-ng-width.patch
                                           silence GCC 16's -Warray-bounds
                                           in nfagraph/ng_width.cpp only
+    0008-ragel-copy-at-configure.patch    copy the pre-generated parser
+                                          sources at configure time, not
+                                          in a build rule
 
   The patches carry the same licence as the files they change.
 

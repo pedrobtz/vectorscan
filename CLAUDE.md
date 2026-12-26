@@ -49,6 +49,7 @@ Sibling packages that depend on this one: none.
 air format .                        # format R code (air, not styler)
 Rscript tools/sanitizer-exercise.R  # the error and unwind paths, base R only
 sh tools/ci/configure-test.sh       # configure's arch check and -j, faked
+sh tools/ci/ragel-test.sh           # the build without Ragel (cmake, make)
 tools/vendor/verify                 # the vendored tree against its manifest
 tools/vendor/fetch                  # rebuild the vendored tree (network, Ragel)
 tools/fuzz/build-libhs.sh /tmp/hs   # static libhs without R (CC, CFLAGS)
@@ -120,6 +121,10 @@ Two layers, bridged by `.Call`:
   `CMAKE_POSITION_INDEPENDENT_CODE` does not reach them; only a compiler
   that defaults to PIE hides it. `tools/ci/configure-test.sh` asserts the
   flag (#66, upstream VectorCamp/vectorscan#455).
+- **No build rule writes a pre-generated parser source.** Two targets use
+  each one and nothing orders them, so a parallel make runs such a rule
+  twice at once and the build fails at random (#70). Patch 0008 copies them
+  at configure time; `tools/ci/ragel-test.sh` asserts it.
 - **Nothing generated is left under `src/` with CRLF endings.** The bundled
   builds' install directories stay under `src/vendor` after an install, and
   CMake writes `hs_version.h` and `pcre2.h` with CRLF on Windows, which
@@ -185,7 +190,8 @@ build.
   fat runtime, 0004 drop diagnostic pragmas, 0005 vermicelli tail
   over-read (reported upstream as VectorCamp/vectorscan#451), 0006 gough
   SOM slots through a pointer, 0007 GCC 16's `-Warray-bounds` off for
-  `ng_width.cpp` only. 0003 (`build_wrapper.sh` without `rev`) went
+  `ng_width.cpp` only, 0008 the pre-generated parser sources copied at
+  configure time (#70). 0003 (`build_wrapper.sh` without `rev`) went
   upstream in 5.4.14 as #412 and was dropped. Each explains itself in its
   header.
 - **PCRE2 10.48** (BSD-3-Clause) in `src/vendor/pcre2`, a fallback when no

@@ -1,7 +1,8 @@
 # The build modes R-CMD-check.yaml does not reach: linking a system libhs
 # (VECTORSCAN_USE_SYSTEM), the runtime-stub build (VECTORSCAN_ALLOW_STUBS), and
 # the two PCRE2 routes for hs_capture() (VECTORSCAN_PCRE2=system|vendored),
-# and configure's own platform handling (tools/ci/configure-test.sh).
+# and configure's own platform handling (tools/ci/configure-test.sh), with
+# the vendored build's handling of a missing Ragel (tools/ci/ragel-test.sh).
 #
 # Both are development conveniences, and both rot silently if nothing builds
 # them: the system path is what a distribution packager would use, and the
@@ -185,7 +186,8 @@ jobs:
 
   # configure's and configure.win's platform handling, with cmake and the
   # compiler faked: the architecture check (D4) and the build parallelism
-  # (D6), on both scripts. Seconds, not a build.
+  # (D6), on both scripts. Then the parser sources the vendored build takes
+  # without Ragel (#70). Seconds, not a build.
   configure:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' }}
@@ -194,3 +196,5 @@ jobs:
       - uses: actions/checkout@v6
       - name: Test configure and configure.win
         run: sh tools/ci/configure-test.sh
+      - name: Test the build without Ragel
+        run: sh tools/ci/ragel-test.sh
