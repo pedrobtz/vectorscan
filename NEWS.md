@@ -1,5 +1,26 @@
 # vectorscan 0.0.0.9000
 
+- Invalid UTF-8 matched as UTF-8 is now an error of class
+  `vectorscan_error_invalid_utf8`, raised before anything is scanned, with
+  the fields `index` (every invalid element) and `byte` (the first bad
+  byte of the first). It applies to `hs_detect()`, `hs_count()`,
+  `hs_match()` and `hs_extract()` when a pattern has `HS_FLAG_UTF8` (or a
+  deserialized database's flags are unknown), to the strings given to
+  `hs_scan()`, `hs_scan_vector()` and `hs_stream_scan()`, and to
+  `hs_capture()` always, where such an element used to give an `NA` row
+  and a warning. Vectorscan's results on such input are undefined. The
+  message shows how to make the elements `NA` or repair them. Raw vectors
+  are not checked (#35).
+- Strings marked `"bytes"` are scanned as their bytes. A verb given one used
+  to fail with an unclassed translation error and leak the scan's match
+  buffers (#56).
+- An allocation failure while a scan collects its matches no longer
+  longjmps through Vectorscan, which left the database's scratch in use for
+  every later scan, and nothing the C layer allocates leaks when an error
+  or an interrupt cuts a call short (#29, #56).
+- `?hs_deserialize` and `?hs_load` say that serialized databases are
+  trusted input only: Vectorscan checks their header and checksum, not
+  their bytecode.
 - A stream opened before its database was recompiled now keeps scanning
   with the database it was opened on. It used to be handed the new
   database's scratch, lose its matches silently, and after a garbage

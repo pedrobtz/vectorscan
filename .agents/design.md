@@ -89,7 +89,9 @@ character vector in one call, in C, reusing one scratch space
 patterns themselves. Given patterns, `hs_match()` and `hs_extract()` compile
 with `HS_FLAG_SOM_LEFTMOST`, so that start offsets, and so the matched text,
 are known; `som = FALSE` opts out. `hs_detect()` stops each element at its
-first match. `NA` elements give `NA` results.
+first match. `NA` elements give `NA` results. Under `HS_FLAG_UTF8` an
+invalid UTF-8 element fails the call before anything is scanned
+([D8](#12-decisions)).
 
 Patterns can be a character vector, optionally named, or a rules data frame
 (`pattern`, `id`, `flags`, `name`, `ext`), the form real rule sets arrive
@@ -111,7 +113,9 @@ in prefilter mode routes each element to the formats that can match it, and
 PCRE2 captures with the first that does. `match_limit` and `depth_limit`
 bound the work on untrusted input; an element that hits a limit gives an
 `NA` row and one warning. An element that overflows the JIT stack is retried
-in the interpreter. Measurements and the backend decision:
+in the interpreter. Invalid UTF-8 fails the call, on both paths, before
+anything is matched ([D8](#12-decisions)); until Stage 4b it gave an `NA`
+row and the warning. Measurements and the backend decision:
 [capture-groups.md](capture-groups.md).
 
 ## 4. Objects and their lifetimes
@@ -153,9 +157,12 @@ instead of failing (2026-12-26: printing must be safe on any handle).
 ### 5.1 Offsets
 
 Offsets are zero-based byte offsets into the UTF-8 encoding of the input:
-the match is bytes `from + 1` to `to`. Strings are converted with
-`enc2utf8()` (R) or `Rf_translateCharUTF8()` (C) before scanning; raw
-vectors are scanned as they are, embedded NULs included. Vectorscan reports
+the match is bytes `from + 1` to `to`. Strings are turned into bytes by one
+C pre-pass, `vctrsn_prepare_subjects()`, before anything is scanned:
+ASCII and UTF-8 strings as they are, `"bytes"` strings as their bytes,
+latin1 and other native strings translated with `Rf_translateCharUTF8()`;
+under `HS_FLAG_UTF8` it also refuses invalid UTF-8 ([D8](#12-decisions)).
+Raw vectors are scanned as they are, embedded NULs included. Vectorscan reports
 every end position at which a pattern matches, so `a+` matches three times
 in `"aaa"`; `HS_FLAG_SINGLEMATCH` reports each pattern once.
 
@@ -179,10 +186,25 @@ past depends on the write sizes (2026-12-26,
 An R callback runs under `R_tryEval()` inside the C match handler, and the
 R wrapper catches its error, stops the scan and re-raises the error
 unchanged once the scan has returned. No R error longjmps through
-Vectorscan's frames from a callback. The collect path still grows its
-buffers with `R_Realloc()` inside the handler, so an allocation failure can
-([#29](https://github.com/pedrobtz/vectorscan/issues/29)); the verbs use
-`malloc()` and a failure flag instead.
+Vectorscan's frames: the callback, the allocations that build its call
+included, runs under `R_ToplevelExec()`, and the match handler of a scan
+without a callback grows `malloc()`ed buffers and stops the scan with a
+failure flag when one cannot grow (2026-12-26,
+[#29](https://github.com/pedrobtz/vectorscan/issues/29): `R_Realloc()` in
+the handler could longjmp through `hs_scan()` and leave the scratch in
+use).
+
+Nothing `malloc()`ed is live across an R call that can raise an error
+without an owner that frees it (2026-12-26,
+[#56](https://github.com/pedrobtz/vectorscan/issues/56)). Match buffers
+belong to an external pointer made before them, whose finalizer frees
+them if an error (an interrupt, the result's allocation) skips the
+explicit free; the database, scratch and stream pointers are made empty
+before the native objects exist and filled once they do; memory that
+Vectorscan hands back (`hs_database_info()`, `hs_serialize_database()`)
+is given to a `free()`-ing external pointer at once; and per-call arrays
+come from `R_alloc()`. Input translation and the UTF-8 check run before
+any of these exist.
 
 ## 6. Serialised formats
 
@@ -198,8 +220,11 @@ buffers with `R_Realloc()` inside the handler, so an allocation failure can
   pattern count against the file size before reading. The ids and flags
   carry no checksum: a damaged id or flag is read as written.
 
-Both readers take bytes the user did not produce (untrusted input).
-Vectorscan validates the header and the bytecode's checksum.
+Both readers take trusted input only ([D9](#12-decisions)). Vectorscan
+validates the header, version, platform and a CRC32C of the bytes, so
+damaged bytes are rejected (tested exhaustively), but not the bytecode, so
+crafted bytes that pass those checks are not. `?hs_deserialize` and
+`?hs_load` say so, and fuzzing them is out of scope.
 
 ## 7. Errors
 
@@ -209,8 +234,9 @@ per Vectorscan error code under `vectorscan_error_native`
 (`vectorscan_error_db_mode`, `vectorscan_error_scratch_in_use`, ...), and
 compile errors are `vectorscan_error_compile` with the offending
 `expression` and the `reason`. A handle whose pointer is gone gives
-`vectorscan_error_invalid_handle`, and scan input over 2^32 - 1 bytes
-`vectorscan_error_input_length` (D7). See `?vectorscan-errors`.
+`vectorscan_error_invalid_handle`, scan input over 2^32 - 1 bytes
+`vectorscan_error_input_length` (D7), and invalid UTF-8 matched as UTF-8
+`vectorscan_error_invalid_utf8`, with fields `index` and `byte` (D8). See `?vectorscan-errors`.
 
 ## 8. Build and native code
 
@@ -326,12 +352,36 @@ Planned for 0.2.0 or later, and kept here so they are not lost:
   Done in Stage 4a (2026-12-26): refused in R with
   `vectorscan_error_input_length`, telling the user to scan longer input
   in stream mode; a callback count past `INT_MAX` is returned as a double.
+- **D8 (2026-12-26).** Invalid UTF-8 matched as UTF-8 is refused with a
+  classed error, not given `NA`
+  ([#35](https://github.com/pedrobtz/vectorscan/issues/35); maintainer
+  decision on an expert recommendation: Vectorscan's results are undefined
+  there and already visibly wrong, and an `NA` would hide data loss). The
+  error is `vectorscan_error_invalid_utf8`, with `index` (every invalid
+  element) and `byte` (the 1-based position of the first invalid byte of
+  the first), and its message names the one-line repairs: `x[!validUTF8(x)]
+  <- NA`, `iconv(x, "UTF-8", "UTF-8", sub = "byte")`, or compiling without
+  `HS_FLAG_UTF8`. It applies to `hs_detect()`, `hs_count()`, `hs_match()`
+  and `hs_extract()` when a pattern has `HS_FLAG_UTF8` or the flags are
+  unknown; to `hs_capture()` always, on both paths, replacing the `NA` row
+  and warning (the match and depth limits keep theirs); and to `hs_scan()`,
+  `hs_scan_vector()` and `hs_stream_scan()` given strings. Raw vectors are
+  not checked. Valid means `validUTF8()`'s rule (RFC 3629). latin1 is
+  translated first, ASCII skips the check (`Rf_charIsASCII()`), and
+  `"bytes"` strings are scanned as their bytes. No opt-out argument in
+  0.1.0. It is a C pre-pass that runs before any buffer is allocated,
+  which also fixes #56.
+- **D9 (2026-12-26).** Serialized databases (`hs_deserialize()`,
+  `hs_load()`) are trusted input only, amending [§6](#6-serialised-formats)
+  ([#31](https://github.com/pedrobtz/vectorscan/issues/31); maintainer
+  decision on an expert recommendation). Intel Hyperscan now documents
+  this, and Vectorscan 5.4.14 checks only the header and a CRC32C, so a
+  fuzzer would find bytecode bugs the package cannot fix. The
+  damaged-bytes test (#34) stays; the deserialize fuzz harness is out of
+  scope, and fuzzing covers the scan engine instead (roadmap Stage 4c).
 
 ## 13. Open questions
 
-None blocks a stage of the 0.1.0 roadmap.
-
-- What the verbs do with invalid UTF-8 under `HS_FLAG_UTF8`: refuse the
-  call, or give `NA` for the element
-  ([#35](https://github.com/pedrobtz/vectorscan/issues/35)). Settled in
-  Stage 4a or 4b.
+None. What the verbs do with invalid UTF-8 under `HS_FLAG_UTF8`
+([#35](https://github.com/pedrobtz/vectorscan/issues/35)) was settled in
+Stage 4b as [D8](#12-decisions).

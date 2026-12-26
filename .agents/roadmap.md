@@ -53,7 +53,7 @@ else was tuned.
 | 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | [#52](https://github.com/pedrobtz/vectorscan/pull/52) | 2026-12-26 |
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | [#53](https://github.com/pedrobtz/vectorscan/pull/53) | 2026-12-26 |
 | 4a | [Lifecycle, limits and oracles](#stage-4a--lifecycle-limits-and-oracles) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | [#57](https://github.com/pedrobtz/vectorscan/pull/57) | 2026-12-26 |
-| 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | | |
+| 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | | |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
@@ -255,8 +255,10 @@ built around them, and printing a database says what it holds.
 Stage 4 (Assurance) had fourteen issues, four new workflows, a C test
 binary and three fuzz harnesses: too much for one pull request. It was
 split into 4a, 4b and 4c with the maintainer's approval. The later stages
-keep their numbers. #35 (invalid UTF-8) and the fuzz scope wait for an
-expert recommendation; #35 joins 4a or 4b once that is settled.
+keep their numbers. #35 (invalid UTF-8) and the fuzz scope waited for an
+expert recommendation. Both were settled by the maintainer on 2026-12-26:
+issue #35 joined 4b, with #56, which it fixes, and the fuzz scope of 4c
+was rewritten (see the stages).
 
 ## Stage 4a — Lifecycle, limits and oracles
 
@@ -317,11 +319,21 @@ database it was opened on.
 **Issue.** [#54](https://github.com/pedrobtz/vectorscan/issues/54),
 sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 
-**CI.** `quick`.
+**CI.** `quick`. It changes how the C owns memory across R errors, so a
+step-100 gctorture run is dispatched on the branch before it merges.
 
 **Goal.** The static analyser and the allocation-failure sweep run on
-the package's C, and the match callback no longer longjmps through
-Vectorscan when an allocation fails.
+the package's C, the match callback no longer longjmps through
+Vectorscan when an allocation fails, and invalid UTF-8 never reaches a
+UTF-8 database.
+
+**Scope change (2026-12-26, maintainer decision).** #35 and #56 were
+added to this stage. #35's behaviour was settled on an expert
+recommendation (a classed error, [D8](design.md#12-decisions)), and its
+C pre-pass, which validates and translates every element before any
+buffer is allocated, is also the fix for #56, the leak of the same
+scan's buffers when translation fails mid-scan; both change the same
+function as #29.
 
 **Work.**
 
@@ -332,23 +344,44 @@ Vectorscan when an allocation fails.
   failure flag, as `vctrsn_hs_scan_many()` does.
 - Wire `analyzers.yml`
   ([#28](https://github.com/pedrobtz/vectorscan/issues/28)).
+- Refuse invalid UTF-8 under `HS_FLAG_UTF8` with
+  `vectorscan_error_invalid_utf8`, in a C pre-pass, in every verb,
+  `hs_capture()` and the low-level scans of strings
+  ([#35](https://github.com/pedrobtz/vectorscan/issues/35),
+  [D8](design.md#12-decisions)).
+- No `malloc()`ed buffer live across an R call that can longjmp, in any
+  entry point ([#56](https://github.com/pedrobtz/vectorscan/issues/56)).
+- Document `?hs_deserialize` and `?hs_load` as trusted input only
+  ([D9](design.md#12-decisions), from #31's decision).
 
 **Tests.**
 
 - alloc-failure: a scan after a failed allocation returns the right
   matches, `alloc-failure.yml` (#29).
-- analyzers: the dropped `free_scan_context()` of #28 reported once on a
-  branch.
+- analyzers: an injected leak reported once on a branch. The dropped
+  `free_scan_context()` #28 named is no longer a leak: the buffers now
+  belong to an external pointer whose finalizer frees them (2026-12-26).
+- invalid UTF-8: the elements `validUTF8()` rejects, every verb and both
+  capture paths raising the class with the right `index` and `byte`, the
+  rest after `x[!validUTF8(x)] <- NA` equal to a run without them, a
+  non-UTF-8 database against `grepl(useBytes = TRUE)`, a `"bytes"`
+  element against its UTF-8 twin, `test-utf8.R` (#35).
+- buffers: none outlives a failed call, `test-utf8.R` (#56).
 
 **Exit criteria.**
 
 - `alloc-failure` and `analyzers` run from `.github/workflows/`, and their
   rows are `done`.
+- The `Scan input under HS_FLAG_UTF8` row of `.agents/assurance.md` names
+  its test.
 - Each test above exists, compares against its oracle and was seen to
   fail.
+- A step-100 gctorture run dispatched on the branch is green.
 
-**Design.** [§5.3](design.md#53-callbacks-and-unwinding),
-[§10](design.md#10-oracles).
+**Design.** [§5.1](design.md#51-offsets),
+[§5.3](design.md#53-callbacks-and-unwinding),
+[§6](design.md#6-serialised-formats), [§10](design.md#10-oracles),
+[§12 D8, D9](design.md#12-decisions).
 
 ## Stage 4c — C tests, mutation and fuzz
 
@@ -364,25 +397,38 @@ harnesses that carry an oracle.
 
 - C tests outside R and `mutation.yml` over them
   ([#30](https://github.com/pedrobtz/vectorscan/issues/30)).
-- `fuzz.yml` with harnesses that carry an oracle, and a `reach-floor`
-  ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
-  [#32](https://github.com/pedrobtz/vectorscan/issues/32)). r-actions'
-  `fuzz.yml` compiles C with `clang` and cannot build libhs, so the
-  harnesses over Vectorscan need either a change there or a narrower
-  scope.
+- `fuzz.yml` with a scan-engine harness that carries an oracle, and a
+  `reach-floor` ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
+  [#32](https://github.com/pedrobtz/vectorscan/issues/32)), as the
+  maintainer decided on 2026-12-26 on an expert recommendation:
+  - `fuzz_scan` compiles fixed, trusted patterns in
+    `LLVMFuzzerInitialize`; block, stream (cut where the input says) and
+    vectored scans of the same input must give the same matches. UTF-8
+    patterns get only inputs that pass the #35 validator.
+  - It runs through r-actions' `fuzz.yml`, with the new opt-in
+    `pre-build`, `link-flags` and `reach-sources` inputs (a separate
+    r-actions pull request). `tools/fuzz/build-libhs.sh` builds a static
+    libhs for it, and serves #30's C tests too.
+  - Serialized databases are trusted input only
+    ([D9](design.md#12-decisions)): the deserialize harness is out of
+    scope, and #34's damaged-bytes test stays.
 - Read the mutation survivors and the fuzz-reach and native-coverage gap
   lists, and file the ones that are missing oracles.
 
 **Tests.**
 
-- mutation: the doubling in `grow_many_context()` changed to `+1` by hand
-  fails a C test (#30).
-- fuzz: to be settled (see #31).
+- mutation: the doubling in `matches_grow()` (once
+  `grow_many_context()`) changed to `+1` by hand fails a C test (#30).
+- fuzz: a seeded difference between the block, stream and vectored
+  matches (a dropped match in one mode) is reported by `fuzz_scan` on a
+  branch (#31).
 
 **Exit criteria.**
 
 - `mutation` runs from `.github/workflows/` and its row is `done`.
-- fuzz and fuzz-reach: to be settled (see #31).
+- `fuzz` and `fuzz-reach` run from `.github/workflows/` and their rows
+  are `done`; `reach-floor` is set a few points under a dispatched run's
+  reach of the runtime sources (`reach-sources`).
 - After 4a, 4b and 4c, `assurance.yaml` is green and every `gap #<issue>`
   in `.agents/assurance.md` is closed or moved under "After 0.1.0" here
   with a reason.
@@ -494,5 +540,5 @@ find is fixed.
 
 ## Blocking open questions
 
-None. The open question in [§13](design.md#13-open-questions) is settled
-inside Stage 4a or 4b, once the expert recommendation is in.
+None. The open question of [§13](design.md#13-open-questions) (#35) was
+settled in Stage 4b as [D8](design.md#12-decisions).
