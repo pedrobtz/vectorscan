@@ -47,7 +47,7 @@ jobs:
       # The package's R-free core (the UTF-8 check and the match buffers);
       # the rest of src/ needs R's headers.
       sources: src/core.c
-      cflags: -g -O1 -fno-omit-frame-pointer -Isrc -Isrc/vendor/vectorscan/src
+      cflags: -g -O1 -fno-omit-frame-pointer -Isrc -Isrc/vendor/vectorscan/src -DFUZZ_SCAN_BREAK
       pre-build: tools/fuzz/build-libhs.sh
       link-flags: $FUZZ_OUT/lib/libhs.a -lstdc++ -lm
       # Reach is counted over the scan-time sources, which is what the
