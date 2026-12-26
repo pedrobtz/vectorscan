@@ -173,4 +173,4 @@ The third mode, `HS_MODE_VECTORED`, scans a list of buffers as one input with
 - `?hs_compile` and `?hs_flags`: literal patterns, rule tables and flags.
 - `?hs_ext`: minimum lengths, offsets and approximate matching.
 - [Reference](https://pedrobtz.github.io/vectorscan/reference/index.html):
-  every function, including serialisation and Hyperscan pattern files.
+  every function, including serialization and Hyperscan pattern files.

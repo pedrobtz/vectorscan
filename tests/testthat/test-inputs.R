@@ -113,12 +113,6 @@ test_that("extended parameters change what matches", {
   expect_length(scan_with("abcd", NULL, "xx abxd xx"), 0L)
 })
 
-sort_matches <- function(m) {
-  m <- m[order(m$to, m$id, m$from), , drop = FALSE]
-  rownames(m) <- NULL
-  m
-}
-
 test_that("a vectored scan equals a block scan of the concatenation (#33)", {
   skip_if_not(hs_available())
   withr::local_seed(33)

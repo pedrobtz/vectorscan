@@ -29,7 +29,8 @@
 #
 # - under UBSan, alignment checks are off inside libhs, because FDR's inner
 #   loop (fdr/x86/fdr_impl.h and fdr/arm/fdr_impl.h, get_conf_stride())
-#   dereferences a misaligned u64a pointer on every scan (#62), which
+#   dereferences a misaligned u64a pointer on every scan (#62, upstream
+#   VectorCamp/vectorscan#453), which
 #   would stop every fuzz run at its first input. The harness keeps them.
 #   VECTORSCAN_FUZZ_ALIGNMENT=true keeps them in libhs too, to see #62.
 #

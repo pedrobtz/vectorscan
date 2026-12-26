@@ -22,7 +22,7 @@ match found is still the first match in the range.
 Reproduced and verified with a plain C program against libhs built with
 -fsanitize=address, on arm64 (NEON) and in CI on x86-64 (SSE4.2).
 
-Local, not upstream yet.
+Local; reported upstream as VectorCamp/vectorscan#451, not yet fixed there.
 
 --- a/src/nfa/vermicelli_simd.cpp
 +++ b/src/nfa/vermicelli_simd.cpp

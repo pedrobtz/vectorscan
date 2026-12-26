@@ -31,3 +31,10 @@ rules from an untrusted source, take the patterns and compile them with
 \code{\link[=hs_compile]{hs_compile()}} instead.
 }
 
+\examples{
+if (hs_available()) {
+  db <- hs_compile("foo")
+  restored <- hs_deserialize(hs_serialize(db))
+  hs_detect(restored, c("food", "bar"))
+}
+}

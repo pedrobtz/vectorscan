@@ -22,3 +22,12 @@ The file is trusted input, as for \code{\link[=hs_deserialize]{hs_deserialize()}
 "Trusted input only". The \code{VSCANRDB} header is checked, and its pattern
 ids and flags are read as written.
 }
+\examples{
+if (hs_available()) {
+  path <- tempfile()
+  hs_save(hs_compile(c(greeting = "hel+o")), path)
+  db <- hs_load(path)
+  hs_match(db, "hello")
+  unlink(path)
+}
+}

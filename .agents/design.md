@@ -309,7 +309,7 @@ records which tests carry them, and the gaps.
 | Capture groups | `utils::strcapture(perl = TRUE)`, `regexec(perl = TRUE)`, every rule tried in order, JIT against the interpreter |
 | Invalid UTF-8 under `HS_FLAG_UTF8` | `validUTF8()` |
 | The UTF-8 check in C (`src/core.c`) | a second decoder written from RFC 3629's definition |
-| The scan engine, fuzzed | block, stream (cut where the input says) and vectored scans of the same input give the same matches. Deliberate difference: repeats of a `HS_FLAG_MULTILINE` pattern's match are dropped before comparing, because stream and vectored mode report a `$` match before a final newline twice and block mode once ([#60](https://github.com/pedrobtz/vectorscan/issues/60)) |
+| The scan engine, fuzzed | block, stream (cut where the input says) and vectored scans of the same input give the same matches. Deliberate difference: repeats of a `HS_FLAG_MULTILINE` pattern's match are dropped before comparing, because stream and vectored mode report a `$` match before a final newline twice and block mode once ([#60](https://github.com/pedrobtz/vectorscan/issues/60), upstream [VectorCamp/vectorscan#452](https://github.com/VectorCamp/vectorscan/issues/452)) |
 <!-- markdownlint-enable MD013 -->
 
 ## 11. After 0.1.0

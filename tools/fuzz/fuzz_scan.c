@@ -180,7 +180,7 @@ static int match_cmp(const void *a, const void *b) {
 
    A HS_FLAG_MULTILINE pattern's `$` match before a final newline is
    reported twice in stream and vectored mode and once in block mode
-   (#60), so repeats of a multi-line pattern's match are dropped: the rest
+   (#60, upstream VectorCamp/vectorscan#452), so repeats of a multi-line pattern's match are dropped: the rest
    must still agree. -DFUZZ_SCAN_STRICT keeps them, to see #60. */
 static match_t *sorted(const set_t *s, const vctrsn_matches_t *m, size_t *n) {
   match_t *out = malloc((m->count ? m->count : 1) * sizeof(match_t));

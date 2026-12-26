@@ -306,6 +306,7 @@ build_bundled_vectorscan() {
   # vectorscan.so then fails with "relocation R_X86_64_32S against .rodata"
   # (CRAN's fedora-gcc flavor). -fPIC in CMAKE_<LANG>_FLAGS reaches every
   # object, these included. Local copies, so the PCRE2 build is unchanged.
+  # Reported upstream as VectorCamp/vectorscan#455.
   hs_cc_flags="$cc_flags"
   hs_cxx_flags="$cxx_flags"
   if [ "$fat_runtime" = yes ]; then

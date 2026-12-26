@@ -3,12 +3,6 @@
 # copied from) still scans correctly afterwards. The stream's own sequences
 # are in test-stream.R.
 
-restored <- function(x) {
-  path <- withr::local_tempfile(.local_envir = parent.frame())
-  saveRDS(x, path)
-  readRDS(path)
-}
-
 test_that("hs_database: use before compile is refused", {
   db <- hs_database()
   expect_error(

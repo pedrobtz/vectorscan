@@ -24,3 +24,14 @@ number of callback invocations, invisibly.
 \description{
 Scan a stream chunk
 }
+\examples{
+if (hs_available()) {
+  db <- hs_database(HS_MODE_STREAM)
+  hs_compile(db, "foo.*bar")
+  stream <- hs_stream_open(db)
+  hs_stream_scan(stream, "foo and ")
+  # A match can span chunks; `to` counts from the start of the stream.
+  hs_stream_scan(stream, "then bar")
+  hs_stream_close(stream)
+}
+}

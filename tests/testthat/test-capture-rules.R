@@ -1,40 +1,5 @@
 skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
 
-rules <- c(
-  http = "^(?<method>[A-Z]+) (?<path>\\S+) (?<status>\\d{3})$",
-  audit = "^user=(?<user>\\w+) action=(?<action>\\w+)$",
-  kv = "^(?<key>\\w+)=(?<value>\\S*)$"
-)
-
-# Every rule on every element, in order, without Vectorscan.
-naive <- function(rules, x) {
-  columns <- unique(unlist(lapply(rules, function(p) {
-    vectorscan:::capture_column_names(
-      vectorscan:::pcre2_compile_pattern(p)$names
-    )
-  })))
-  out <- data.frame(pattern = rep(NA_character_, length(x)))
-  for (col in columns) {
-    out[[col]] <- NA_character_
-  }
-  labels <- if (is.null(names(rules))) rules else names(rules)
-  labels[labels == ""] <- rules[labels == ""]
-  for (r in seq_along(rules)) {
-    left <- which(is.na(out$pattern) & !is.na(x))
-    if (!length(left)) {
-      next
-    }
-    got <- vectorscan:::capture_many(rules[[r]], x[left])
-    hit <- which(got$matched %in% TRUE)
-    names <- vectorscan:::capture_column_names(names(got$groups))
-    out$pattern[left[hit]] <- labels[[r]]
-    for (g in seq_along(got$groups)) {
-      out[[names[[g]]]][left[hit]] <- got$groups[[g]][hit]
-    }
-  }
-  out
-}
-
 test_that("each element is captured by the first matching format", {
   x <- c(
     "GET /index.html 200",

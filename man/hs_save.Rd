@@ -20,3 +20,12 @@ Writes the database together with its pattern ids and flags, so that
 \code{VSCANRDB}, a format version and the pattern metadata, followed by the
 bytes \code{\link[=hs_serialize]{hs_serialize()}} returns.
 }
+\examples{
+if (hs_available()) {
+  db <- hs_compile("foo")
+  path <- tempfile()
+  hs_save(db, path)
+  hs_detect(hs_load(path), c("food", "bar"))
+  unlink(path)
+}
+}

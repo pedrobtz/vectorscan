@@ -56,7 +56,7 @@ else was tuned.
 | 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | [#65](https://github.com/pedrobtz/vectorscan/pull/65) | 2026-12-26 |
-| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
+| 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | [#69](https://github.com/pedrobtz/vectorscan/pull/69) | 2026-12-26 |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
 <!-- markdownlint-enable MD013 -->
 
@@ -521,6 +521,21 @@ r-universe.
 - A full-profile r-actions run is green on the merge commit.
 - `urlchecker` and `spelling` report nothing.
 
+**As built (2026-12-26).** `spelling` reports nothing, with `Language:
+en-US` and `inst/WORDLIST`. `urlchecker` reports one URL, the pkgdown site
+(in `DESCRIPTION`, its help page and two links of the Get started
+vignette), which answers 404 because GitHub Pages is switched off for the
+repository: the site is built and pushed to `gh-pages`, and turning Pages
+on is a repository setting left to the maintainer
+([#67](https://github.com/pedrobtz/vectorscan/issues/67)). That half of the
+second criterion holds once it is on. The CRAN review pass also rewrote
+`Title` and `Description`, credited Jongsoo Park (a bundled Boost header),
+added the missing examples, and found that the Windows legs of the full
+runs carried a NOTE on the CRLF line endings of the generated
+`hs_version.h`; `configure.win` now converts it. Finding `cmake` in the
+macOS app bundle is CRAN work and moved under "After 0.1.0"
+([#68](https://github.com/pedrobtz/vectorscan/issues/68)).
+
 **Design.** [D2](design.md#12-decisions).
 
 ## Stage 7 — Review
@@ -564,6 +579,9 @@ find is fixed.
   tuning, the libhs CI cache and the CRAN checklist; Windows arm64 and Wasm
   support. Deferred by the 2026-12-25 re-plan, because 0.1.0 goes to
   r-universe first and none of them changes what 0.1.0 does.
+- CRAN, from Stage 6 (2026-12-26): `configure` looks for `cmake` in
+  `/Applications/CMake.app` as well as on `PATH`
+  ([#68](https://github.com/pedrobtz/vectorscan/issues/68)).
 - Fuzzing, from Stage 4c (2026-12-26): a native PCRE2 JIT-against-interpreter
   harness ([#63](https://github.com/pedrobtz/vectorscan/issues/63)), whose
   oracle already runs in R; and patterns that build the engines
