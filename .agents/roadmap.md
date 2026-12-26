@@ -53,7 +53,7 @@ else was tuned.
 | 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | [#52](https://github.com/pedrobtz/vectorscan/pull/52) | 2026-12-26 |
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | [#53](https://github.com/pedrobtz/vectorscan/pull/53) | 2026-12-26 |
 | 4a | [Lifecycle, limits and oracles](#stage-4a--lifecycle-limits-and-oracles) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | [#57](https://github.com/pedrobtz/vectorscan/pull/57) | 2026-12-26 |
-| 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | | 2026-12-26 |
+| 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | | |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
