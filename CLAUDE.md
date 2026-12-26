@@ -156,8 +156,9 @@ and two PCRE2 builds that R-CMD-check does not reach, and
 packages.
 
 The weekly runs are on Saturdays from 04:22 to 05:07 UTC, five minutes
-apart, in the package's slot (gctorture's daily run takes 04:52). Roadmap Stages 1 and 2 are `full`, because
-they change the vendored build.
+apart, in the package's slot (gctorture's daily run takes 04:52).
+Roadmap Stages 1 and 2 are `full`, because they change the vendored
+build.
 
 ## Vendored native code
 
