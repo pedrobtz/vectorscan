@@ -1,0 +1,84 @@
+# Coverage-guided fuzzing of Vectorscan's scan engine, via r-actions (#31,
+# #32). tools/fuzz/fuzz_scan.c compiles fixed, trusted patterns once and
+# scans each input in block, stream (cut where the input says) and
+# vectored mode; the three must report the same matches, which is the
+# oracle. Serialized databases are trusted input and are not fuzzed
+# (design D9).
+#
+# The target links a static libhs that tools/fuzz/build-libhs.sh builds
+# from the vendored tree with the fuzz build's flags (`pre-build`), so
+# ASan, UBSan and the coverage build see Vectorscan's own code. It is built
+# twice a run, once for fuzzing and once for the reach table, about half
+# of a pull request's run. Pull requests fuzz for 30 seconds
+# (`profile: auto`); the weekly schedule and a dispatch fuzz for half an
+# hour, keep going after a finding, and file one issue per finding.
+#
+# Dispatch a long run with `gh workflow run fuzz.yaml --ref <branch>`.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  schedule:
+    - cron: "2 5 * * 6"
+  workflow_dispatch:
+
+name: fuzz
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:fuzz'))
+    uses: pedrobtz/r-actions/.github/workflows/fuzz.yml@v1
+    with:
+      profile: auto
+      # The target reads no R code.
+      skip-r-only: true
+      harness: tools/fuzz/fuzz_scan.c
+      # The package's R-free core (the UTF-8 check and the match buffers);
+      # the rest of src/ needs R's headers.
+      sources: src/core.c
+      cflags: -g -O1 -fno-omit-frame-pointer -Isrc -Isrc/vendor/vectorscan/src
+      pre-build: tools/fuzz/build-libhs.sh
+      link-flags: $FUZZ_OUT/lib/libhs.a -lstdc++ -lm
+      # Reach is counted over the scan-time sources, which is what the
+      # fuzzer can drive: the compiler runs once, on the fixed patterns.
+      reach-sources: |
+        src/core.c
+        src/vendor/vectorscan/src/runtime.c
+        src/vendor/vectorscan/src/stream_compress*.c
+        src/vendor/vectorscan/src/rose/**/*.c
+        src/vendor/vectorscan/src/nfa/**/*.c
+        src/vendor/vectorscan/src/fdr/**/*.c
+        src/vendor/vectorscan/src/hwlm/**/*.c
+      seed-corpus: tools/fuzz/corpus
+      dictionary: tools/fuzz/scan.dict
+      libfuzzer-args: -max_len=4096
+      max-total-time: 1800
+      timeout-minutes: 90
+      keep-going: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      reach-floor: 0
+
+  # One issue per distinct finding of a scheduled run, labelled fuzz.
+  report:
+    needs: fuzz
+    if: ${{ always() && github.event_name == 'schedule' && needs.fuzz.result != 'skipped' }}
+    permissions:
+      issues: write
+    uses: pedrobtz/r-actions/.github/workflows/report.yml@v1
+    with:
+      name: fuzz
+      result: ${{ needs.fuzz.result }}
+      finding: ${{ needs.fuzz.outputs.finding }}
+      key: ${{ needs.fuzz.outputs.finding-key }}
+      details: ${{ needs.fuzz.outputs.report }}
+      findings: ${{ needs.fuzz.outputs.findings }}
