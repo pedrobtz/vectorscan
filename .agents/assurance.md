@@ -7,13 +7,17 @@ columns as they are.
 - **Statuses:** a cell is a fact, `gap #<issue>` or `n/a: <reason>`.
 - **Written:** 2026-12-25, from the code at `6819d28` (roadmap Stage 0).
   The gaps are closed in roadmap Stages 4a, 4b and 4c; rchk was closed in
-  Stage 1. Updated 2026-12-26 by Stage 4a (lifecycle, limits, oracles).
+  Stage 1. Updated 2026-12-26 by Stage 4a (lifecycle, limits, oracles)
+  and Stage 4b (analyzers, alloc-failure, invalid UTF-8, trusted
+  serialized databases).
 - **Evidence for the kinds:**
   - `compiled`: `src/vectorscan.c`, `src/capture.c`, and the bundled
     Vectorscan and PCRE2 built at install.
-  - `untrusted-input`: `hs_deserialize()` and `hs_load()` read bytes the
-    package did not produce; `hs_read_patterns()` parses rule files; every
-    scan reads arbitrary input.
+  - `untrusted-input`: every scan reads arbitrary input, and
+    `hs_read_patterns()` parses rule files. `hs_deserialize()` and
+    `hs_load()` take trusted input only (design D9: Vectorscan checks a
+    serialized database's header and CRC32C, not its bytecode); damaged
+    bytes are still tested, crafted ones are out of scope.
   - `lifecycle`: databases, scratch, streams and PCRE2 patterns are external
     pointers that outlive the call that made them.
 
@@ -33,10 +37,10 @@ call to r-actions.
 | valgrind      | done    | native-checks.yaml                          |
 | rchk          | done    | native-checks.yaml                          |
 | gctorture     | done    | gctorture.yaml                              |
-| analyzers     | gap #28 | not called yet                              |
-| alloc-failure | gap #29 | not called yet                              |
+| analyzers     | done    | native-checks.yaml                          |
+| alloc-failure | done    | alloc-failure.yaml                          |
 | mutation      | gap #30 | no C tests outside R yet                    |
-| fuzz          | gap #31 | no harness yet                              |
+| fuzz          | gap #31 | scan-engine harness planned in Stage 4c     |
 | fuzz-reach    | gap #32 | follows fuzz                                |
 
 ## Boundaries
@@ -57,7 +61,7 @@ One row per boundary the package crosses. An oracle knows the answer:
 | Block-mode matching (verbs) | base R `grepl()` on 500 random strings, any pattern and per pattern | tests/testthat/test-verbs.R |
 | Stream mode, chunk boundaries | equivalent inputs: the same single match at every cut of the text | tests/testthat/test-stream.R |
 | Vectored scan (hs_scan_vector) | equals hs_scan() of the concatenated blocks, on random blocks (empty ones included) and patterns, ids, `from` and `to` | tests/testthat/test-inputs.R |
-| UTF-8 byte offsets and matched text | `charToRaw()` of the UTF-8 encoding; latin1 input equals its UTF-8 form | tests/testthat/test-inputs.R, test-verbs.R |
+| UTF-8 byte offsets and matched text | `charToRaw()` of the UTF-8 encoding; latin1 input, and `"bytes"` input that is valid UTF-8, equal their UTF-8 twins | tests/testthat/test-inputs.R, test-verbs.R, test-utf8.R |
 | Literal patterns | the strings as written, with regex metacharacters (`a.b`, `(x`) | tests/testthat/test-parity-b.R |
 | Vectorscan serialized database, round trip | same matches, mode and SOM offsets as the original | tests/testthat/test-serialize.R |
 | Vectorscan serialized database, damaged bytes | every truncation and every single-byte change (three values per byte) is rejected with vectorscan_error_native, or scans as the original does; the same for every truncation and header byte of a `VSCANRDB` file, rejected with vectorscan_error | tests/testthat/test-serialize.R |
@@ -68,7 +72,7 @@ One row per boundary the package crosses. An oracle knows the answer:
 | PCRE2 JIT | the interpreter (`jit = FALSE`) on random strings | tests/testthat/test-capture-hardening.R |
 | Character classes under HS_FLAG_UTF8 (Boost.ICL with libc++ 22, upstream #420) | `grepl(perl = TRUE)` on `[^A-Za-z]` over letters, digits and non-ASCII | tests/testthat/test-inputs.R |
 | `HS_FLAG_*`, `HS_MODE_*`, `HS_EXT_FLAG_*` against `hs_compile.h` | the values the C compiler saw in `hs_compile.h` (every leg), and the vendored header parsed (source tree), both directions | tests/testthat/test-parity.R |
-| Scan input under HS_FLAG_UTF8 (verbs, rule-set prefilter) | invalid UTF-8 elements are refused or skipped before Vectorscan sees them, compared with validUTF8() | gap #35 |
+| Scan input under HS_FLAG_UTF8 (verbs, hs_capture() both paths, hs_scan(), hs_scan_vector(), hs_stream_scan() on strings) | `validUTF8()`: the six forms it rejects and 2000 seeded random byte strings, the error's `byte` against the longest valid prefix; every entry point raises vectorscan_error_invalid_utf8 with the right `index` and `byte`; after `x[!validUTF8(x)] <- NA` the rest equals a run without the invalid elements; without HS_FLAG_UTF8, `grepl(perl = TRUE, useBytes = TRUE)` | tests/testthat/test-utf8.R |
 <!-- markdownlint-enable MD013 -->
 
 ## Objects
@@ -81,7 +85,7 @@ cannot apply.
 <!-- markdownlint-disable MD013 -->
 | Object | Sequences | Fork | Unwind | Owner |
 | --- | --- | --- | --- | --- |
-| hs_database (database and scratch external pointers, in an environment) | tests/testthat/test-lifecycle.R (use before compile, recompile then scan, re-entrant scan from a callback then a scan, recompile and serialize from a callback, readRDS() then use) | n/a: heap memory only, no OS handle, thread or PID-bound state; a forked child scans its own copy | tests/testthat/test-callbacks.R (a scan after a callback error); allocation failure is #29 | n/a: owns both pointers, freed by their finalizers; holds no borrowed pointer |
+| hs_database (database and scratch external pointers, in an environment) | tests/testthat/test-lifecycle.R (use before compile, recompile then scan, re-entrant scan from a callback then a scan, recompile and serialize from a callback, readRDS() then use) | n/a: heap memory only, no OS handle, thread or PID-bound state; a forked child scans its own copy | tests/testthat/test-callbacks.R (a scan after a callback error); alloc-failure.yaml (tools/alloc-exercise.R: the database scans right after each failed allocation); tests/testthat/test-utf8.R (#56: no match buffer outlives an error raised while it exists) | n/a: owns both pointers, freed by their finalizers; holds no borrowed pointer |
 | hs_stream (stream wrapper, scanned with the scratch of the database snapshot it protects) | tests/testthat/test-stream.R (scan and close after close, database out of scope, finalizer of unclosed streams, recompile then gc() then scan and close); test-lifecycle.R (readRDS() then use) | n/a: heap memory only, as hs_database | tools/sanitizer-exercise.R (stream callback error, under ASan) | tests/testthat/test-stream.R and tools/sanitizer-exercise.R (#26: the stream keeps a snapshot of its database, so a recompile and gc() leave it on the original's match, ids and offsets) |
 | hs_capture_pattern (PCRE2 code external pointer) | tests/testthat/test-lifecycle.R (readRDS() then use, then the original) | n/a: heap memory only, as hs_database | n/a: PCRE2's per-call memory comes from R_alloc(), which R reclaims on an error or interrupt | n/a: owns its code, freed by its finalizer |
 | hs_capture_rules (PCRE2 codes and a Vectorscan prefilter database) | tests/testthat/test-lifecycle.R (readRDS() then use, then the original) | n/a: heap memory only, as hs_database | n/a: as hs_capture_pattern and hs_database | n/a: each part owned by its own finalizer |

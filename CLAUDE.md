@@ -86,12 +86,20 @@ Two layers, bridged by `.Call`:
   come back as `0`.
 - **The `HS_*` constants in `constants.R` mirror `hs.h`.** Change both
   sides when updating Vectorscan or adding a flag.
-- **No R error may longjmp through Vectorscan's frames.** Callbacks run
-  under `R_tryEval()` and the R wrapper re-raises their error after the
-  scan. Anything else in a match handler must not call R's allocator:
-  `vctrsn_hs_scan_many()` uses `malloc()` and a failure flag. The older
-  collect path's `R_Realloc()` does not yet
-  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)).
+- **No R error may longjmp through Vectorscan's frames.** Callbacks, and
+  the allocations that build their call, run under `R_ToplevelExec()`,
+  and the R wrapper re-raises their error after the scan. Anything else
+  in a match handler must not call the R API: the match buffers are
+  `malloc()`ed and a failed growth sets a flag (#29).
+- **Nothing `malloc()`ed is live across an R call without an owner.**
+  Match buffers belong to an external pointer made before them
+  (`matches_owner()`), native objects go into external pointers made
+  empty first, and input is translated and checked for UTF-8 in a
+  pre-pass (`vctrsn_prepare_subjects()`, src/utf8.c) before any buffer
+  exists (#56, design §5.3).
+- **Invalid UTF-8 never reaches a UTF-8 database.** Every entry point that
+  takes strings goes through `vctrsn_prepare_subjects()` with the check
+  from `utf8_check()` (design D8); raw vectors are not checked.
 - **Native objects are freed by their finalizers only.** Database,
   scratch, stream and PCRE2 pointers are external pointers with C
   finalizers; never free them from R. A stream's pointer protects a

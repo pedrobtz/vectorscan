@@ -19,3 +19,15 @@ tool, or with the attributes dropped) \code{from} is reported as Vectorscan
 gives it, which is \code{0} for patterns compiled without
 \link{HS_FLAG_SOM_LEFTMOST}.
 }
+\section{Trusted input only}{
+
+Load only databases you or a trusted party serialized. Vectorscan checks
+a serialized database's header, version, platform and a CRC32C checksum
+of its bytes, but not the bytecode itself, so bytes crafted to pass those
+checks can make a later scan read or write out of bounds. Damaged bytes
+(a truncated file, a flipped byte) are rejected with an error; deliberately
+crafted ones are not. Intel Hyperscan documents the same rule. To take
+rules from an untrusted source, take the patterns and compile them with
+\code{\link[=hs_compile]{hs_compile()}} instead.
+}
+

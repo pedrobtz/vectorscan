@@ -44,7 +44,10 @@ SEXP vctrsn_pcre2_error_message(SEXP code);
 SEXP vctrsn_hs_scan_many(SEXP database_xptr,
                          SEXP scratch_xptr,
                          SEXP x,
-                         SEXP first_only);
+                         SEXP first_only,
+                         SEXP check);
+SEXP vctrsn_test_matches(SEXP fail_next);
+SEXP vctrsn_prepare_subjects(SEXP x, SEXP check, SEXP arg);
 
 static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_available", (DL_FUNC)&vctrsn_hs_available, 0},
@@ -58,7 +61,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_database_size", (DL_FUNC)&vctrsn_hs_database_size, 1},
     {"vctrsn_hs_serialize", (DL_FUNC)&vctrsn_hs_serialize, 1},
     {"vctrsn_hs_deserialize", (DL_FUNC)&vctrsn_hs_deserialize, 1},
-    {"vctrsn_hs_scan_many", (DL_FUNC)&vctrsn_hs_scan_many, 4},
+    {"vctrsn_hs_scan_many", (DL_FUNC)&vctrsn_hs_scan_many, 5},
+    {"vctrsn_test_matches", (DL_FUNC)&vctrsn_test_matches, 1},
+    {"vctrsn_prepare_subjects", (DL_FUNC)&vctrsn_prepare_subjects, 3},
     {"vctrsn_hs_version", (DL_FUNC)&vctrsn_hs_version, 0},
     {"vctrsn_hs_header_constants", (DL_FUNC)&vctrsn_hs_header_constants, 0},
     {"vctrsn_hs_stream_size", (DL_FUNC)&vctrsn_hs_stream_size, 1},

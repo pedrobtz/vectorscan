@@ -28,6 +28,20 @@
 #'
 #' `NA` elements give `NA` results.
 #'
+#' @section Encodings and invalid UTF-8:
+#' Each element is scanned as the bytes of its UTF-8 form: latin1 and other
+#' native strings are translated first, and strings marked `"bytes"` are
+#' scanned as their bytes, untranslated. When a pattern is compiled with
+#' [HS_FLAG_UTF8] (or a database's flags are unknown, as after
+#' [hs_deserialize()] of bytes without their attributes), every element must
+#' be valid UTF-8, as [validUTF8()] has it: Vectorscan's results on invalid
+#' UTF-8 are undefined. Otherwise the call fails, before anything is scanned,
+#' with an error of class `vectorscan_error_invalid_utf8` whose `index` field
+#' lists the invalid elements (see [vectorscan-errors]). To scan the rest,
+#' make them `NA` (`x[!validUTF8(x)] <- NA`), or repair them
+#' (`iconv(x, "UTF-8", "UTF-8", sub = "byte")`), or compile without
+#' [HS_FLAG_UTF8] to match bytes.
+#'
 #' @param patterns A compiled block-mode `hs_database`, or patterns to compile
 #'   (see Details).
 #' @param x A character vector to scan.
@@ -170,8 +184,17 @@ check_verb_input <- function(x) {
   invisible(x)
 }
 
+# Invalid UTF-8 in `x` is refused, in C before anything is scanned, when
+# the database matches UTF-8 (utf8_check()).
 scan_many <- function(database, x, first_only) {
-  .Call(vctrsn_hs_scan_many, database$ptr, database$scratch, x, first_only)
+  .Call(
+    vctrsn_hs_scan_many,
+    database$ptr,
+    database$scratch,
+    x,
+    first_only,
+    utf8_check(database)
+  )
 }
 
 count_matrix <- function(database, x) {

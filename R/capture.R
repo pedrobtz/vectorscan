@@ -45,9 +45,17 @@
 #'
 #' Elements that do not match, and `NA` elements, give a row of `NA`. A group
 #' that does not take part in the match (an optional group, or a branch not
-#' taken) is `NA`, where `utils::strcapture()` gives `""`. An element PCRE2
-#' cannot match at all (for example invalid UTF-8) also gives an `NA` row, and
-#' `hs_capture()` warns once with the number of such elements.
+#' taken) is `NA`, where `utils::strcapture()` gives `""`.
+#'
+#' @section Encodings and invalid UTF-8:
+#' Elements are matched as UTF-8: latin1 and other native strings are
+#' translated first, and strings marked `"bytes"` are taken as their bytes.
+#' Every element must be valid UTF-8, as [validUTF8()] has it, with one
+#' pattern or several: otherwise the call fails, before anything is matched,
+#' with an error of class `vectorscan_error_invalid_utf8` whose `index` field
+#' lists the invalid elements (see [vectorscan-errors]). To capture the rest,
+#' make them `NA` (`x[!validUTF8(x)] <- NA`) or repair them
+#' (`iconv(x, "UTF-8", "UTF-8", sub = "byte")`).
 #'
 #' @param pattern A single regular expression with capture groups, a
 #'   character vector of formats (see "Several formats"), or either compiled
@@ -105,6 +113,9 @@ hs_capture <- function(
   if (!is.character(x)) {
     stop_vectorscan("`x` must be a character vector.")
   }
+  # PCRE2 matches UTF-8, so invalid UTF-8 is refused before either path
+  # runs, and "bytes" strings are scanned as their bytes (#35).
+  x <- scan_subjects(x, "capture")
   limits <- capture_limits(match_limit, depth_limit)
   if (inherits(pattern, "hs_capture_rules")) {
     return(capture_rules(pattern, x, proto, limits))

@@ -17,3 +17,8 @@ Reads files written by \code{\link[=hs_save]{hs_save()}}, and also plain Vectors
 serialized databases (for which \code{from} behaves as described in
 \code{\link[=hs_deserialize]{hs_deserialize()}}).
 }
+\details{
+The file is trusted input, as for \code{\link[=hs_deserialize]{hs_deserialize()}}: see its section
+"Trusted input only". The \code{VSCANRDB} header is checked, and its pattern
+ids and flags are read as written.
+}

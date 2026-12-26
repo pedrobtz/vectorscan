@@ -68,15 +68,15 @@ test_that("zero-length input gives a zero-row data frame", {
   )
 })
 
-test_that("elements PCRE2 cannot match give NA rows and one warning", {
-  expect_warning(
-    out <- hs_capture(
+test_that("invalid UTF-8 is refused, not an NA row (#35)", {
+  # It used to give an NA row and a warning; see test-utf8.R.
+  expect_error(
+    hs_capture(
       "(\\w+)=(\\d)",
       c("a=1", rawToChar(as.raw(c(0x61, 0xff, 0x3d, 0x31))))
     ),
-    "1 element could not be matched"
+    class = "vectorscan_error_invalid_utf8"
   )
-  expect_identical(out$V1, c("a", NA))
 })
 
 test_that("inputs are validated", {

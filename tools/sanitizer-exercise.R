@@ -10,7 +10,7 @@
 #
 # It spends most of its effort on error paths. An R error is a longjmp out of
 # the C layer: a failed compile raises after Vectorscan has allocated a
-# compile error, and an error in a scan callback is caught by R_tryEval and
+# compile error, and an error in a scan callback is caught under R_ToplevelExec() and
 # re-raised once the scan has returned. Anything those paths fail to free is
 # what a leak checker is best placed to catch.
 #
@@ -216,6 +216,29 @@ check("many elements", sum(hs_detect("foo", rep(words, 500)), na.rm = TRUE) > 0)
 check("no elements", identical(hs_detect("foo", character()), logical()))
 check("verbs on a stream db", raises(hs_detect(sdb, "foo")))
 
+# The scan subjects' pre-pass (#35, #56): invalid UTF-8 refused under
+# HS_FLAG_UTF8 before any buffer exists, "bytes" strings scanned as bytes.
+utf8_db <- hs_compile(c("foo", "\u00e9"), flags = HS_FLAG_UTF8)
+marked <- c("foo caf\u00e9", "\u00e9t\u00e9 foo")
+Encoding(marked) <- "bytes"
+for (i in 1:20) {
+  check(
+    "invalid UTF-8 refused",
+    raises(hs_match(utf8_db, c(words, "a\xff", "\x80")))
+  )
+}
+check(
+  "bytes scanned as bytes",
+  identical(
+    hs_count(utf8_db, marked),
+    hs_count(utf8_db, c("foo caf\u00e9", "\u00e9t\u00e9 foo"))
+  )
+)
+check(
+  "bytes without HS_FLAG_UTF8",
+  identical(hs_detect("\\xff", c("a\xff", "a")), c(TRUE, FALSE))
+)
+
 cat("-- PCRE2 capture loop --------------------------------------------\n")
 
 # vctrsn_pcre2_capture_many(): columns filled in place, match data from
@@ -237,11 +260,19 @@ if (!is.null(vectorscan:::pcre2_info())) {
     sum(cap("(k)=(v)", rep(lines, 400))$matched, na.rm = TRUE) > 0
   )
   check("capture bad pattern", raises(cap("(", "x")))
+  # Invalid UTF-8 is refused before PCRE2 or Vectorscan sees it (#35);
+  # the other paths run on the valid lines.
+  check("hs_capture invalid UTF-8", raises(hs_capture("(a)", lines)))
+  check(
+    "hs_capture rules invalid UTF-8",
+    raises(hs_capture(c(a = "(a)", b = "(b)"), rep(lines, 50)))
+  )
+  valid <- lines[validUTF8(lines)]
   check(
     "hs_capture typed",
     is.data.frame(suppressWarnings(hs_capture(
       "^(\\w+)=(\\d+)",
-      lines,
+      valid,
       data.frame(k = character(), v = integer())
     )))
   )
@@ -268,7 +299,7 @@ if (!is.null(vectorscan:::pcre2_info())) {
     "hs_capture rules",
     is.data.frame(suppressWarnings(hs_capture(
       c(kv = "^(?<k>\\w+)=(?<v>\\S*)", reset = "^(?|(\\d+)|([a-z]+))$", "(x)"),
-      rep(lines, 50)
+      rep(valid, 50)
     )))
   )
   invisible(gc())
