@@ -10,12 +10,13 @@ test_that("a PCRE2 compile error is a vectorscan_error_compile (#80)", {
   expect_identical(err$expression, 0L)
   expect_identical(err$offset, 2L)
   expect_type(err$reason, "character")
-  # PCRE2 reports the offset after the unmatched parenthesis.
+  # PCRE2 reports the unmatched parenthesis at it (3) in 10.46 and after it
+  # (4) in 10.48 and 10.49, so either is PCRE2's answer.
   err <- expect_error(
     hs_capture_compile("abc)", jit = FALSE),
     class = "vectorscan_error_compile"
   )
-  expect_identical(err$offset, 4L)
+  expect_true(err$offset %in% c(3L, 4L))
   # A compiled pattern still works afterwards.
   expect_identical(hs_capture("(a)", "a")$V1, "a")
 })
