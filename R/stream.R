@@ -81,6 +81,16 @@ check_stream <- function(stream) {
 #'   stream; `from` is also `NA` for a start beyond the database's
 #'   start-of-match horizon.
 #' @inheritSection hs_scan Callbacks
+#' @section Repeated matches:
+#' A match that ends at the end of a chunk can be reported twice, by the
+#' call that scans that chunk and again by the next call that scans data,
+#' when the pattern can also end there through `\b`, `\B` or a multi-line
+#' `$` (#60, upstream VectorCamp/vectorscan#452): `c|c\b` on `"c"` then
+#' `" x"`, for example. The repeat has the same `id` and `to`, and is passed
+#' on as Vectorscan reports it, to a callback too. To drop it, keep the
+#' earlier calls' matches whose `to` is the offset where this chunk starts,
+#' and skip a match here with the same `id` and `to`. [hs_stream_close()]
+#' can repeat a match too.
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -130,6 +140,18 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 #'   any other value continues. The stream is freed either way.
 #' @return As for [hs_stream_scan()], for the matches found while closing.
 #' @inheritSection hs_scan Callbacks
+#' @section Repeated matches:
+#' Closing can report again a match that [hs_stream_scan()] already
+#' returned, when it ends at the end of the stream, or one byte before a
+#' final newline, and the pattern can also end there through `$`, `\z`,
+#' `\Z` or `\b` (#60, upstream VectorCamp/vectorscan#452): `c|c$` on `"c"`,
+#' or `^ERROR.*$` with [HS_FLAG_MULTILINE] on a log that ends in a newline.
+#' The repeat has the same `id` and `to`, and is passed on as Vectorscan
+#' reports it, to a callback too. To get block mode's matches, drop the rows
+#' here whose `id` and `to` appear among the scans' matches. Under
+#' [HS_FLAG_SOM_LEFTMOST] the copies can have different starts, and the
+#' smaller is block mode's: `c|bc$` on `"bc"` gives `from = 1` in the scan
+#' and `from = 0` here.
 #' @export
 #' @examples
 #' if (hs_available()) {

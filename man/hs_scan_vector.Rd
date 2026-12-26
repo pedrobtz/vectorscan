@@ -28,6 +28,25 @@ first block, as if the blocks were concatenated.
 \description{
 Scan vectored data
 }
+\section{Repeated matches}{
+
+Vectorscan can report a match more than once in vectored mode where block
+mode reports it once (#60, upstream VectorCamp/vectorscan#452). It
+happens when the match ends at the end of a block, or one byte before a
+final newline, and the pattern can also end there through \code{$}, \verb{\\z},
+\verb{\\Z}, \verb{\\b} or \verb{\\B}: \verb{c|c$} on \code{"c"}, or \verb{e$} with \link{HS_FLAG_MULTILINE} on
+\code{"e\\n"}, for example. The copies have the same \code{id} and \code{to}. The
+package passes each one on as Vectorscan reports it, to a callback as
+well as in the data frame.
+
+To get block mode's matches, use
+\verb{m <- m[order(m$from), ]; m[!duplicated(m[c("id", "to")]), ]}. The sort
+matters only under \link{HS_FLAG_SOM_LEFTMOST}, where the copies can have
+different starts and the smaller is block mode's. Patterns that share an
+id can make block mode itself report an \code{id} and \code{to} twice, and the
+recipe drops those too.
+}
+
 \section{Callbacks}{
 
 The callback runs inside Vectorscan's scan, where the caller's condition

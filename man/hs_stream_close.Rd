@@ -28,6 +28,21 @@ frees it. A close that fails, as one called from a callback of a scan on
 the same database does (\code{vectorscan_error_scratch_in_use}), leaves the
 stream open, so a later close still works.
 }
+\section{Repeated matches}{
+
+Closing can report again a match that \code{\link[=hs_stream_scan]{hs_stream_scan()}} already
+returned, when it ends at the end of the stream, or one byte before a
+final newline, and the pattern can also end there through \code{$}, \verb{\\z},
+\verb{\\Z} or \verb{\\b} (#60, upstream VectorCamp/vectorscan#452): \verb{c|c$} on \code{"c"},
+or \verb{^ERROR.*$} with \link{HS_FLAG_MULTILINE} on a log that ends in a newline.
+The repeat has the same \code{id} and \code{to}, and is passed on as Vectorscan
+reports it, to a callback too. To get block mode's matches, drop the rows
+here whose \code{id} and \code{to} appear among the scans' matches. Under
+\link{HS_FLAG_SOM_LEFTMOST} the copies can have different starts, and the
+smaller is block mode's: \verb{c|bc$} on \code{"bc"} gives \code{from = 1} in the scan
+and \code{from = 0} here.
+}
+
 \section{Callbacks}{
 
 The callback runs inside Vectorscan's scan, where the caller's condition

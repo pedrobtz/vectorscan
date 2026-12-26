@@ -199,6 +199,22 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #' @return The same as [hs_scan()]; offsets count from the start of the
 #'   first block, as if the blocks were concatenated.
 #' @inheritSection hs_scan Callbacks
+#' @section Repeated matches:
+#' Vectorscan can report a match more than once in vectored mode where block
+#' mode reports it once (#60, upstream VectorCamp/vectorscan#452). It
+#' happens when the match ends at the end of a block, or one byte before a
+#' final newline, and the pattern can also end there through `$`, `\z`,
+#' `\Z`, `\b` or `\B`: `c|c$` on `"c"`, or `e$` with [HS_FLAG_MULTILINE] on
+#' `"e\n"`, for example. The copies have the same `id` and `to`. The
+#' package passes each one on as Vectorscan reports it, to a callback as
+#' well as in the data frame.
+#'
+#' To get block mode's matches, use
+#' `m <- m[order(m$from), ]; m[!duplicated(m[c("id", "to")]), ]`. The sort
+#' matters only under [HS_FLAG_SOM_LEFTMOST], where the copies can have
+#' different starts and the smaller is block mode's. Patterns that share an
+#' id can make block mode itself report an `id` and `to` twice, and the
+#' recipe drops those too.
 #' @export
 #' @examples
 #' if (hs_available()) {

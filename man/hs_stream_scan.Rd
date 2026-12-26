@@ -33,6 +33,19 @@ later \code{hs_stream_scan()} fails with an error of class
 returns no matches. \code{print()} shows such a stream as stopped. So does a
 scan whose matches could not be kept for lack of memory.
 }
+\section{Repeated matches}{
+
+A match that ends at the end of a chunk can be reported twice, by the
+call that scans that chunk and again by the next call that scans data,
+when the pattern can also end there through \verb{\\b}, \verb{\\B} or a multi-line
+\code{$} (#60, upstream VectorCamp/vectorscan#452): \verb{c|c\\b} on \code{"c"} then
+\code{" x"}, for example. The repeat has the same \code{id} and \code{to}, and is passed
+on as Vectorscan reports it, to a callback too. To drop it, keep the
+earlier calls' matches whose \code{to} is the offset where this chunk starts,
+and skip a match here with the same \code{id} and \code{to}. \code{\link[=hs_stream_close]{hs_stream_close()}}
+can repeat a match too.
+}
+
 \section{Callbacks}{
 
 The callback runs inside Vectorscan's scan, where the caller's condition

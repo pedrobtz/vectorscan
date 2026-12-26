@@ -24,7 +24,11 @@
    pieces in vectored mode. All three must report the same matches: the
    same pattern ids and end offsets, and the same start offsets for the
    patterns with HS_FLAG_SOM_LEFTMOST. A difference aborts, which
-   libFuzzer reports as a finding. The UTF-8 patterns (HS_FLAG_UTF8) only
+   libFuzzer reports as a finding. The one difference allowed is #60's
+   (upstream VectorCamp/vectorscan#452): stream and vectored mode can
+   report a match of block mode's again, at an end offset within one byte
+   of a cut or of the end of the subject, and the stream only in a later
+   call; see agree(). -DFUZZ_SCAN_STRICT allows nothing, to see #60. The UTF-8 patterns (HS_FLAG_UTF8) only
    see subjects that vctrsn_utf8_invalid_at() accepts, as in the package
    (design D8): Vectorscan's results on invalid UTF-8 are undefined.
 
@@ -91,6 +95,13 @@ static const pattern_t bytes_patterns[] = {
     {"bar[a-z]{25,35}", 0},
     {"x.{0,12}y.{0,12}z.{0,12}w.{0,12}v.{0,12}u", HS_FLAG_DOTALL},
     {"(?:a|bc|def){4,9}[^a-f]{3}g", 0},
+    /* #60's shapes: an ordinary match and an end-anchored or word-boundary
+       one at the same end, which stream and vectored mode repeat at a cut
+       or the end. */
+    {"c|c$", 0},
+    {"ab|b\\b", 0},
+    {"g|hg$", SOM},
+    {"e$", HS_FLAG_MULTILINE},
 };
 
 static const pattern_t utf8_patterns[] = {
@@ -164,6 +175,7 @@ int LLVMFuzzerInitialize(int *argc, char ***argv) {
 typedef struct {
   unsigned int id;
   unsigned long long from, to;
+  unsigned int call; /* the stream call that reported it; not compared */
 } match_t;
 
 static int match_cmp(const void *a, const void *b) {
@@ -174,43 +186,78 @@ static int match_cmp(const void *a, const void *b) {
   return 0;
 }
 
-/* The collected matches, sorted, with the start offset kept only where
-   the pattern asks for it (without HS_FLAG_SOM_LEFTMOST it is
-   unspecified). `*n` is set to how many there are.
-
-   A HS_FLAG_MULTILINE pattern's `$` match before a final newline is
-   reported twice in stream and vectored mode and once in block mode
-   (#60, upstream VectorCamp/vectorscan#452), so repeats of a multi-line pattern's match are dropped: the rest
-   must still agree. -DFUZZ_SCAN_STRICT keeps them, to see #60. */
-static match_t *sorted(const set_t *s, const vctrsn_matches_t *m, size_t *n) {
+/* The collected matches, sorted by end, id and start, with the start
+   offset kept only where the pattern asks for it (without
+   HS_FLAG_SOM_LEFTMOST it is unspecified). `calls`, when given, holds
+   the match count after each stream call, so that each match is tagged
+   with the call that reported it. `*n` is set to how many there are. */
+static match_t *sorted(const set_t *s, const vctrsn_matches_t *m,
+                       const size_t *calls, unsigned int ncalls, size_t *n) {
   match_t *out = malloc((m->count ? m->count : 1) * sizeof(match_t));
   if (out == NULL) abort();
+  unsigned int call = 0;
   for (size_t k = 0; k < m->count; k++) {
+    while (calls != NULL && call + 1 < ncalls && k >= calls[call]) call++;
     out[k].id = (unsigned int)m->ids[k];
     out[k].to = (unsigned long long)m->to[k];
     out[k].from = out[k].id < s->n && (s->patterns[out[k].id].flags & SOM)
                       ? (unsigned long long)m->from[k]
                       : 0;
+    out[k].call = call;
   }
   qsort(out, m->count, sizeof(match_t), match_cmp);
-  size_t kept = 0;
-  for (size_t k = 0; k < m->count; k++) {
-#ifndef FUZZ_SCAN_STRICT
-    if (kept > 0 && match_cmp(&out[kept - 1], &out[k]) == 0 &&
-        (s->patterns[out[k].id].flags & HS_FLAG_MULTILINE)) {
-      continue;
-    }
-#endif
-    out[kept++] = out[k];
-  }
-  *n = kept;
+  *n = m->count;
   return out;
 }
 
-static int same(const match_t *a, size_t na, const match_t *b, size_t nb) {
-  if (na != nb) return 0;
-  for (size_t k = 0; k < na; k++) {
-    if (match_cmp(&a[k], &b[k]) != 0) return 0;
+/* Whether stream or vectored mode's matches `b` agree with block mode's
+   `a`. Every match of `a` must be in `b`. Beyond them, `b` may hold #60's
+   repeats (upstream VectorCamp/vectorscan#452): another copy of an (id,
+   end) that `a` has, ending at a cut or the end of the subject or one
+   byte before (`bounds`). Under HS_FLAG_SOM_LEFTMOST the copies can start
+   in different places, and block mode's start is the smallest, so the
+   first copies, in start order, must be block mode's. With `calls`, a
+   stream's, no call may report an (id, end) twice: a repeat comes from a
+   later call. Built with -DFUZZ_SCAN_STRICT, no repeat is allowed. */
+static int agree(const match_t *a, size_t na, const match_t *b, size_t nb,
+                 const unsigned long long *bounds, unsigned int nbounds,
+                 int calls) {
+  size_t i = 0, j = 0;
+  while (i < na || j < nb) {
+    const match_t *key = i < na && (j >= nb || match_cmp(&a[i], &b[j]) <= 0)
+                             ? &a[i]
+                             : &b[j];
+    unsigned int id = key->id;
+    unsigned long long to = key->to;
+    size_t ia = i, jb = j;
+    while (i < na && a[i].id == id && a[i].to == to) i++;
+    while (j < nb && b[j].id == id && b[j].to == to) j++;
+    size_t ca = i - ia, cb = j - jb;
+    if (cb < ca) return 0; /* a match missing */
+    for (size_t k = 0; k < ca; k++) {
+      if (a[ia + k].from != b[jb + k].from) return 0;
+    }
+    if (cb == ca) continue;
+#ifdef FUZZ_SCAN_STRICT
+    (void)bounds;
+    (void)nbounds;
+    (void)calls;
+    return 0;
+#else
+    if (ca == 0) return 0; /* not block mode's at all */
+    int near = 0;
+    for (unsigned int k = 0; k < nbounds; k++) {
+      if (to == bounds[k] || to + 1 == bounds[k]) near = 1;
+    }
+    if (!near) return 0;
+    if (calls) {
+      for (size_t x = jb; x < j; x++) {
+        for (size_t y = x + 1; y < j; y++) {
+          if (b[x].call == b[y].call) return 0;
+        }
+      }
+    }
+#endif
   }
   return 1;
 }
@@ -289,6 +336,7 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
         "hs_scan");
 
   vctrsn_matches_t *stream = new_matches();
+  size_t calls[17]; /* the match count after each stream call */
   hs_stream_t *st = NULL;
   check(hs_open_stream(s->stream, 0, &st), "hs_open_stream");
   for (unsigned int i = 0; i < npieces; i++) {
@@ -303,6 +351,7 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
     check(hs_scan_stream(st, p, len, 0, s->scratch, vctrsn_matches_handler,
                          stream),
           "hs_scan_stream");
+    calls[i] = stream->count;
     if (how >= 1 && how <= 4 && i + 1 < npieces) st = carry(s, st, how);
   }
   if (end_by_reset) {
@@ -314,22 +363,31 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
     check(hs_close_stream(st, s->scratch, vctrsn_matches_handler, stream),
           "hs_close_stream");
   }
+  calls[npieces] = stream->count;
 
   vctrsn_matches_t *vectored = new_matches();
   check(hs_scan_vector(s->vectored, pieces, lengths, npieces, 0, s->scratch,
                        vctrsn_matches_handler, vectored),
         "hs_scan_vector");
 
+  /* Where the pieces end: every cut, and the end of the subject. */
+  unsigned long long bounds[16];
+  unsigned long long at = 0;
+  for (unsigned int i = 0; i < npieces; i++) {
+    at += lengths[i];
+    bounds[i] = at;
+  }
+
   size_t na, nb, nc;
-  match_t *a = sorted(s, block, &na);
-  match_t *b = sorted(s, stream, &nb);
-  match_t *c = sorted(s, vectored, &nc);
+  match_t *a = sorted(s, block, NULL, 0, &na);
+  match_t *b = sorted(s, stream, calls, npieces + 1, &nb);
+  match_t *c = sorted(s, vectored, NULL, 0, &nc);
   int bad = 0;
-  if (!same(a, na, b, nb)) {
+  if (!agree(a, na, b, nb, bounds, npieces, 1)) {
     report("stream", s, a, na, b, nb);
     bad = 1;
   }
-  if (!same(a, na, c, nc)) {
+  if (!agree(a, na, c, nc, bounds, npieces, 0)) {
     report("vectored", s, a, na, c, nc);
     bad = 1;
   }
