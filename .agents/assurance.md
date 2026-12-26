@@ -9,7 +9,8 @@ columns as they are.
   The gaps are closed in roadmap Stages 4a, 4b and 4c; rchk was closed in
   Stage 1. Updated 2026-12-26 by Stage 4a (lifecycle, limits, oracles)
   and Stage 4b (analyzers, alloc-failure, invalid UTF-8, trusted
-  serialized databases).
+  serialized databases), and by Stage 4c (C tests and mutation, the
+  scan-engine fuzzer and its reach).
 - **Evidence for the kinds:**
   - `compiled`: `src/vectorscan.c`, `src/capture.c`, and the bundled
     Vectorscan and PCRE2 built at install.
@@ -39,9 +40,9 @@ call to r-actions.
 | gctorture     | done    | gctorture.yaml                              |
 | analyzers     | done    | native-checks.yaml                          |
 | alloc-failure | done    | alloc-failure.yaml                          |
-| mutation      | gap #30 | no C tests outside R yet                    |
-| fuzz          | gap #31 | scan-engine harness planned in Stage 4c     |
-| fuzz-reach    | gap #32 | follows fuzz                                |
+| mutation      | done    | mutation.yaml                               |
+| fuzz          | done    | fuzz.yaml                                   |
+| fuzz-reach    | done    | fuzz.yaml                                   |
 
 ## Boundaries
 
@@ -71,6 +72,8 @@ One row per boundary the package crosses. An oracle knows the answer:
 | Capture groups, rule sets | every rule tried in order with `regexec(perl = TRUE)` | tests/testthat/test-capture-rules.R |
 | PCRE2 JIT | the interpreter (`jit = FALSE`) on random strings | tests/testthat/test-capture-hardening.R |
 | Character classes under HS_FLAG_UTF8 (Boost.ICL with libc++ 22, upstream #420) | `grepl(perl = TRUE)` on `[^A-Za-z]` over letters, digits and non-ASCII | tests/testthat/test-inputs.R |
+| Scan engine: block, stream and vectored modes (fuzzed) | equivalent inputs compared: the same matches (ids, end offsets, start offsets under HS_FLAG_SOM_LEFTMOST) from a block scan, a stream scan cut where the input says and a vectored scan of the same pieces, the stream carried across each cut as is or through one of hs_compress_stream() with hs_expand_stream() or hs_reset_and_expand_stream(), hs_copy_stream() and hs_reset_and_copy_stream(), and ended by hs_close_stream() or hs_reset_stream(); for 32 byte and 9 UTF-8 patterns, the UTF-8 ones on input vctrsn_utf8_invalid_at() accepts; repeats of a HS_FLAG_MULTILINE match are dropped first (#60). Seen failing with a stream cut moved by one byte (-DFUZZ_SCAN_BREAK) | tools/fuzz/fuzz_scan.c (fuzz.yaml) |
+| R-free core: the UTF-8 check and the match buffers (src/core.c) | a second UTF-8 decoder written from RFC 3629's definition, on every string of 1 and 2 bytes, every 3-byte string with a 3-byte lead (E0 to EF), the edges of every 4-byte form and 50,000 random strings; the growth rule (64, then doubling) and the values put in; a naive search for every occurrence of literal patterns against real scans through vctrsn_matches_handler() | tools/ctest/ctest.c (mutation.yaml) |
 | `HS_FLAG_*`, `HS_MODE_*`, `HS_EXT_FLAG_*` against `hs_compile.h` | the values the C compiler saw in `hs_compile.h` (every leg), and the vendored header parsed (source tree), both directions | tests/testthat/test-parity.R |
 | Scan input under HS_FLAG_UTF8 (verbs, hs_capture() both paths, hs_scan(), hs_scan_vector(), hs_stream_scan() on strings) | `validUTF8()`: the six forms it rejects and 2000 seeded random byte strings, the error's `byte` against the longest valid prefix; every entry point raises vectorscan_error_invalid_utf8 with the right `index` and `byte`; after `x[!validUTF8(x)] <- NA` the rest equals a run without the invalid elements; without HS_FLAG_UTF8, `grepl(perl = TRUE, useBytes = TRUE)` | tests/testthat/test-utf8.R |
 <!-- markdownlint-enable MD013 -->
@@ -104,5 +107,6 @@ One row per limit the package enforces. "Straddled by" is the test of
 | PCRE2 match_limit and depth_limit (hs_capture) | PCRE2 match calls; backtracking depth | tests/testthat/test-capture-hardening.R (pcre2test's minimum limits and one below, interpreter and JIT, and a rule set; .Machine$integer.max accepted) |
 | hs_ext() offsets (min_offset, max_offset, min_length) | bytes, at most 2^53 | tests/testthat/test-ext.R (2^53 - 1 and 2^53 accepted and reaching Vectorscan unchanged, 2^53 + 2 refused) |
 | Start-of-match horizon (HS_MODE_SOM_HORIZON_SMALL, _MEDIUM) | bytes, 2^16 and 2^32 | tests/testthat/test-stream.R (`_SMALL`: 2^16 - 1, 2^16 and 2^16 + 1 exact, 2^18 NA, in three chunk sizes); `_MEDIUM`'s 2^32 needs a 4 GiB stream and is not straddled |
+| Match buffer capacity (vctrsn_matches_t, src/core.c) | matches, R_XLEN_T_MAX from R | tools/ctest/ctest.c: `max` of 1, 63, 64, 65, 100, 128 and 129, filled to `max - 1` and `max`, then `max + 1` fails with `failed` set and the matches kept; R's R_XLEN_T_MAX (2^52 matches) is not straddled |
 | Compile error message buffer (vctrsn_hs_compile) | bytes, 1023 | n/a: Vectorscan's compile messages are fixed strings well under the buffer, so no message reaches it |
 <!-- markdownlint-enable MD013 -->

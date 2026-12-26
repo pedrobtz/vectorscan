@@ -104,29 +104,11 @@ typedef struct {
   int closed;
 } vctrsn_stream_t;
 
-/* Matches collected by a scan without a callback.
-
-   The buffers grow inside the match handler, where an R error would
-   longjmp through Vectorscan's frames, so they are malloc()ed and a failed
-   growth sets `failed` and stops the scan instead (#29). They belong to an
-   external pointer made before the scan (matches_owner()), so an R error
-   raised while they exist (the result's allocation, an interrupt) leaves
-   them to its finalizer instead of leaking them (#56). */
-typedef struct {
-  int with_inputs;
-  int with_flags;
-  int input;
-  int first_only;
-  int failed;
-  int *inputs;
-  int *ids;
-  double *from;
-  double *to;
-  int *flags;
-  R_xlen_t count;
-  R_xlen_t capacity;
-} vctrsn_matches_t;
-
+/* Matches collected by a scan without a callback: a vctrsn_matches_t
+   (core.h). Its buffers belong to an external pointer made before the
+   scan (matches_owner()), so an R error raised while they exist (the
+   result's allocation, an interrupt) leaves them to its finalizer instead
+   of leaking them (#56). */
 typedef struct {
   SEXP callback;
   SEXP context;
@@ -353,12 +335,7 @@ static void matches_finalizer(SEXP xptr) {
   vctrsn_matches_t *m = (vctrsn_matches_t *)R_ExternalPtrAddr(xptr);
   if (m != NULL) {
     R_ClearExternalPtr(xptr);
-    free(m->inputs);
-    free(m->ids);
-    free(m->from);
-    free(m->to);
-    free(m->flags);
-    free(m);
+    vctrsn_matches_free(m);
     live_matches--;
   }
 }
@@ -368,12 +345,11 @@ static void matches_finalizer(SEXP xptr) {
 static SEXP matches_owner(int with_inputs, int with_flags) {
   SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
   R_RegisterCFinalizerEx(xptr, matches_finalizer, TRUE);
-  vctrsn_matches_t *m = (vctrsn_matches_t *)calloc(1, sizeof(*m));
+  vctrsn_matches_t *m =
+      vctrsn_matches_new(with_inputs, with_flags, (size_t)R_XLEN_T_MAX);
   if (m == NULL) {
     Rf_error("Out of memory while collecting Vectorscan matches.");
   }
-  m->with_inputs = with_inputs;
-  m->with_flags = with_flags;
   R_SetExternalPtrAddr(xptr, m);
   live_matches++;
   UNPROTECT(1);
@@ -391,60 +367,6 @@ static void matches_checkpoint(void) {
     fail_after_matches = 0;
     Rf_error("Injected failure with the match buffers allocated.");
   }
-}
-
-/* Called from the match handler: no R API here. */
-static int matches_grow(vctrsn_matches_t *m) {
-  if (m->capacity > R_XLEN_T_MAX / 2) {
-    return 0;
-  }
-  R_xlen_t capacity = m->capacity == 0 ? 64 : m->capacity * 2;
-  size_t c = (size_t)capacity;
-  int *ids = realloc(m->ids, c * sizeof(int));
-  if (ids == NULL) return 0;
-  m->ids = ids;
-  double *from = realloc(m->from, c * sizeof(double));
-  if (from == NULL) return 0;
-  m->from = from;
-  double *to = realloc(m->to, c * sizeof(double));
-  if (to == NULL) return 0;
-  m->to = to;
-  if (m->with_inputs) {
-    int *inputs = realloc(m->inputs, c * sizeof(int));
-    if (inputs == NULL) return 0;
-    m->inputs = inputs;
-  }
-  if (m->with_flags) {
-    int *flags = realloc(m->flags, c * sizeof(int));
-    if (flags == NULL) return 0;
-    m->flags = flags;
-  }
-  m->capacity = capacity;
-  return 1;
-}
-
-/* Called from the match handler: no R API here. 0 when the buffers could
-   not grow, with `failed` set. */
-static int matches_add(vctrsn_matches_t *m,
-                       unsigned int id,
-                       unsigned long long from,
-                       unsigned long long to,
-                       unsigned int flags) {
-  if (m->count == m->capacity && !matches_grow(m)) {
-    m->failed = 1;
-    return 0;
-  }
-  R_xlen_t k = m->count++;
-  m->ids[k] = (int)id;
-  m->from[k] = (double)from;
-  m->to[k] = (double)to;
-  if (m->with_inputs) {
-    m->inputs[k] = m->input;
-  }
-  if (m->with_flags) {
-    m->flags[k] = (int)flags;
-  }
-  return 1;
 }
 
 typedef struct {
@@ -480,7 +402,7 @@ static int match_handler(unsigned int id,
   ctx->count++;
 
   if (ctx->matches != NULL) {
-    return matches_add(ctx->matches, id, from, to, flags) ? 0 : 1;
+    return vctrsn_matches_add(ctx->matches, id, from, to, flags) ? 0 : 1;
   }
 
   vctrsn_callback_call_t call = {ctx, id, from, to, flags, 0};
@@ -514,15 +436,15 @@ static void scan_release(SEXP owner) {
 }
 
 static SEXP matches_result(vctrsn_matches_t *m) {
-  SEXP ids = PROTECT(Rf_allocVector(INTSXP, m->count));
-  SEXP from = PROTECT(Rf_allocVector(REALSXP, m->count));
-  SEXP to = PROTECT(Rf_allocVector(REALSXP, m->count));
-  SEXP flags = PROTECT(Rf_allocVector(INTSXP, m->count));
+  SEXP ids = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t)m->count));
+  SEXP from = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)m->count));
+  SEXP to = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)m->count));
+  SEXP flags = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t)m->count));
   if (m->count > 0) {
-    memcpy(INTEGER(ids), m->ids, (size_t)m->count * sizeof(int));
-    memcpy(REAL(from), m->from, (size_t)m->count * sizeof(double));
-    memcpy(REAL(to), m->to, (size_t)m->count * sizeof(double));
-    memcpy(INTEGER(flags), m->flags, (size_t)m->count * sizeof(int));
+    memcpy(INTEGER(ids), m->ids, m->count * sizeof(int));
+    memcpy(REAL(from), m->from, m->count * sizeof(double));
+    memcpy(REAL(to), m->to, m->count * sizeof(double));
+    memcpy(INTEGER(flags), m->flags, m->count * sizeof(int));
   }
 
   SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));
@@ -882,19 +804,8 @@ SEXP vctrsn_hs_stream_size(SEXP database_xptr) {
    scan and, under HS_FLAG_UTF8, refuses invalid UTF-8 (#35). Everything
    that can raise an R error happens there, before the match buffers exist;
    the buffers then belong to an external pointer (matches_owner()), so an
-   interrupt or a failed allocation of the result cannot leak them (#56). */
-
-static int match_many_handler(unsigned int id,
-                              unsigned long long from,
-                              unsigned long long to,
-                              unsigned int flags,
-                              void *context) {
-  vctrsn_matches_t *m = (vctrsn_matches_t *)context;
-  if (!matches_add(m, id, from, to, flags)) {
-    return 1;
-  }
-  return m->first_only;
-}
+   interrupt or a failed allocation of the result cannot leak them (#56).
+   vctrsn_matches_handler() (core.c) collects the matches. */
 
 SEXP vctrsn_hs_scan_many(SEXP database_xptr,
                          SEXP scratch_xptr,
@@ -921,7 +832,7 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
     m->input = (int)(i + 1);
     hs_error_t hs_err =
         hs_scan(database, CHAR(element), (unsigned int)LENGTH(element), 0,
-                scratch, match_many_handler, m);
+                scratch, vctrsn_matches_handler, m);
 
     if (m->failed) {
       matches_finalizer(owner);
@@ -940,15 +851,15 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
   }
 
   matches_checkpoint();
-  SEXP inputs = PROTECT(Rf_allocVector(INTSXP, m->count));
-  SEXP ids = PROTECT(Rf_allocVector(INTSXP, m->count));
-  SEXP from = PROTECT(Rf_allocVector(REALSXP, m->count));
-  SEXP to = PROTECT(Rf_allocVector(REALSXP, m->count));
+  SEXP inputs = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t)m->count));
+  SEXP ids = PROTECT(Rf_allocVector(INTSXP, (R_xlen_t)m->count));
+  SEXP from = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)m->count));
+  SEXP to = PROTECT(Rf_allocVector(REALSXP, (R_xlen_t)m->count));
   if (m->count > 0) {
-    memcpy(INTEGER(inputs), m->inputs, (size_t)m->count * sizeof(int));
-    memcpy(INTEGER(ids), m->ids, (size_t)m->count * sizeof(int));
-    memcpy(REAL(from), m->from, (size_t)m->count * sizeof(double));
-    memcpy(REAL(to), m->to, (size_t)m->count * sizeof(double));
+    memcpy(INTEGER(inputs), m->inputs, m->count * sizeof(int));
+    memcpy(INTEGER(ids), m->ids, m->count * sizeof(int));
+    memcpy(REAL(from), m->from, m->count * sizeof(double));
+    memcpy(REAL(to), m->to, m->count * sizeof(double));
   }
   matches_finalizer(owner);
 

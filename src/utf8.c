@@ -12,61 +12,7 @@
 
 #include "vectorscan.h"
 
-/* The 0-based offset of the first byte of `s` that is not part of valid
-   UTF-8, or `n` if all of it is valid. Valid means RFC 3629, as R's
-   validUTF8() has it: no overlong forms, no surrogates (U+D800 to U+DFFF),
-   nothing past U+10FFFF, no 5- or 6-byte forms. An offset into a truncated
-   or broken sequence is that of the sequence's lead byte. */
-size_t vctrsn_utf8_invalid_at(const unsigned char *s, size_t n) {
-  size_t i = 0;
-  while (i < n) {
-    unsigned char c = s[i];
-    if (c < 0x80) {
-      i++;
-      continue;
-    }
-
-    size_t len;
-    unsigned char lo = 0x80, hi = 0xBF; /* range of the second byte */
-    if (c >= 0xC2 && c <= 0xDF) {
-      len = 2;
-    } else if (c == 0xE0) {
-      len = 3;
-      lo = 0xA0;
-    } else if (c >= 0xE1 && c <= 0xEC) {
-      len = 3;
-    } else if (c == 0xED) {
-      len = 3;
-      hi = 0x9F;
-    } else if (c >= 0xEE && c <= 0xEF) {
-      len = 3;
-    } else if (c == 0xF0) {
-      len = 4;
-      lo = 0x90;
-    } else if (c >= 0xF1 && c <= 0xF3) {
-      len = 4;
-    } else if (c == 0xF4) {
-      len = 4;
-      hi = 0x8F;
-    } else {
-      return i; /* a continuation byte, C0, C1 or F5 to FF */
-    }
-
-    if (n - i < len) {
-      return i;
-    }
-    if (s[i + 1] < lo || s[i + 1] > hi) {
-      return i;
-    }
-    for (size_t k = 2; k < len; ++k) {
-      if (s[i + k] < 0x80 || s[i + k] > 0xBF) {
-        return i;
-      }
-    }
-    i += len;
-  }
-  return n;
-}
+/* vctrsn_utf8_invalid_at() is in core.c, which builds without R. */
 
 /* Raised by stop_invalid_utf8() (R/utf8.R), with the class
    vectorscan_error_invalid_utf8. It does not return. */

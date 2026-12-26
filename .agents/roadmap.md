@@ -54,7 +54,7 @@ else was tuned.
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | [#53](https://github.com/pedrobtz/vectorscan/pull/53) | 2026-12-26 |
 | 4a | [Lifecycle, limits and oracles](#stage-4a--lifecycle-limits-and-oracles) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | [#57](https://github.com/pedrobtz/vectorscan/pull/57) | 2026-12-26 |
 | 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
-| 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | | |
+| 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
@@ -433,6 +433,21 @@ harnesses that carry an oracle.
   in `.agents/assurance.md` is closed or moved under "After 0.1.0" here
   with a reason.
 
+**As built (2026-12-26).** `reach-floor` is 45: the dispatched run
+reached 50.2% of the runtime sources and the 30-second pull request runs
+about the same, and the seed corpus alone 48%; the fixed patterns set
+the figure
+([#64](https://github.com/pedrobtz/vectorscan/issues/64)). The fuzzer
+found two things in Vectorscan, filed here and not upstream:
+[#60](https://github.com/pedrobtz/vectorscan/issues/60), a duplicate
+`HS_FLAG_MULTILINE` match in stream and vectored mode, which the harness
+tolerates as a recorded difference (design §10), and
+[#62](https://github.com/pedrobtz/vectorscan/issues/62), a misaligned load
+in FDR, for which UBSan's alignment check is off inside the fuzzed libhs.
+The PCRE2 JIT harness that #31 also listed is not in the stage's work and
+moved under "After 0.1.0"
+([#63](https://github.com/pedrobtz/vectorscan/issues/63)).
+
 **Design.** [§10](design.md#10-oracles).
 
 ## Stage 5 — Full CI
@@ -537,6 +552,11 @@ find is fixed.
   tuning, the libhs CI cache and the CRAN checklist; Windows arm64 and Wasm
   support. Deferred by the 2026-12-25 re-plan, because 0.1.0 goes to
   r-universe first and none of them changes what 0.1.0 does.
+- Fuzzing, from Stage 4c (2026-12-26): a native PCRE2 JIT-against-interpreter
+  harness ([#63](https://github.com/pedrobtz/vectorscan/issues/63)), whose
+  oracle already runs in R; and patterns that build the engines
+  `fuzz_scan` does not reach yet
+  ([#64](https://github.com/pedrobtz/vectorscan/issues/64)).
 
 ## Blocking open questions
 

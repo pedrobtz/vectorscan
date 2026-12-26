@@ -50,7 +50,13 @@ Rscript tools/sanitizer-exercise.R  # the error and unwind paths, base R only
 sh tools/ci/configure-test.sh       # configure's arch check and -j, faked
 tools/vendor/verify                 # the vendored tree against its manifest
 tools/vendor/fetch                  # rebuild the vendored tree (network, Ragel)
+tools/fuzz/build-libhs.sh /tmp/hs   # static libhs without R (CC, CFLAGS)
+make -C tools/ctest HS_OUT=/tmp/hs  # the C tests of src/core.c
 ```
+
+The fuzz target is built as r-actions' `fuzz.yml` builds it (the
+command is in a run's summary); `-DFUZZ_SCAN_BREAK` moves a stream cut by
+one byte, which it must report within seconds.
 
 The bundled build dominates every install (minutes). For R-only work,
 `VECTORSCAN_USE_SYSTEM=true` links an installed `libhs` instead.
@@ -69,7 +75,9 @@ Two layers, bridged by `.Call`:
   files, `flags.R` and `constants.R` the flags, `errors.R` the conditions.
 - **C (`src/`)** is a thin wrapper. `vectorscan.c` is compiled with
   `HAVE_HS` (real bindings) or without it (every entry point a stub that
-  errors). `capture.c` is the PCRE2 loop. `init.c` registers the
+  errors). `core.c` is the R-free core (the UTF-8 check and the match
+  buffers), built without R by `tools/ctest` and `tools/fuzz`.
+  `capture.c` is the PCRE2 loop. `init.c` registers the
   `vctrsn_*` entry points and must match the `.Call()` names in R.
   `link.cpp` only forces the C++ linker.
 - **Build.** `configure` / `configure.win` build `libhs` with cmake and
@@ -106,6 +114,9 @@ Two layers, bridged by `.Call`:
   snapshot of its database (`snapshot_database()`), not the handle, so a
   recompile cannot free what the stream scans with (#26). Scans use the
   same snapshot.
+- **`src/core.c` includes neither R's headers nor Vectorscan's.** The C
+  tests and the fuzz target compile it without R; anything that needs
+  either belongs in `vectorscan.c` or `utf8.c`.
 - **User-facing errors go through `stop_vectorscan()`** with a specific
   `class` (`vectorscan_error_mode`, ...), never bare `stop()`; native
   errors are raised by R functions so they carry a class per error code.
@@ -129,7 +140,12 @@ the full profile), `native-checks.yaml` (sanitizers, valgrind, lto, rchk,
 cran-special), `gctorture.yaml` (wide step under a 10-minute budget on pull
 requests; step 100 daily at 04:52 UTC and on dispatch), `coverage.yaml`
 (pinned to a commit, as it holds a write token), `assurance.yaml`,
-`vendor.yaml`, `vendor-upstream.yaml` and `pkgdown.yaml`. Each check
+`vendor.yaml`, `vendor-upstream.yaml`, `pkgdown.yaml`, `alloc-failure.yaml`,
+`fuzz.yaml` (`tools/fuzz/fuzz_scan.c`: block, stream and vectored scans
+must agree; 30 seconds on pull requests, half an hour weekly and on
+dispatch, with a `reach-floor` over the scan-time sources) and
+`mutation.yaml` (Mull over `src/core.c` under `tools/ctest`; weekly, on
+dispatch, and on pull requests that touch what it reads). Each check
 builds `libhs`, so R-CMD-check, the sanitizers, gctorture and pkgdown pass
 `VECTORSCAN_BUILD_JOBS=4`.
 
@@ -139,9 +155,10 @@ and two PCRE2 builds that R-CMD-check does not reach, and
 `changes.yml`. It uses plain r-lib steps because the system job needs apt
 packages.
 
-The weekly runs are on Saturdays from 04:22 to 04:47 UTC, five minutes
-apart, in the package's slot. Roadmap Stages 1 and 2 are `full`, because
-they change the vendored build.
+The weekly runs are on Saturdays from 04:22 to 05:07 UTC, five minutes
+apart, in the package's slot (gctorture's daily run takes 04:52).
+Roadmap Stages 1 and 2 are `full`, because they change the vendored
+build.
 
 ## Vendored native code
 

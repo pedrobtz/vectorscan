@@ -1,0 +1,56 @@
+# Mutation testing of the package's R-free C (src/core.c) under its C
+# tests (tools/ctest), via r-actions and Mull (#30). Each mutant is a small
+# change to core.c; a test run that still passes leaves it a survivor, a
+# statement nothing checks. Reported, never gated: read the survivors.
+#
+# The C tests link a plain static libhs, built first with the runner's
+# clang (tools/fuzz/build-libhs.sh); only core.c and the tests are compiled
+# with $MULL_CC, and only core.c is mutated.
+#
+# Weekly and on dispatch, and on a pull request only when what it reads
+# changes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "src/core.c"
+      - "src/core.h"
+      - "tools/ctest/**"
+      - "tools/fuzz/build-libhs.sh"
+      - "src/vendor/vectorscan/**"
+      - ".github/workflows/mutation.yaml"
+  schedule:
+    - cron: "7 5 * * 6"
+  workflow_dispatch:
+
+name: mutation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:mutation'))
+    uses: pedrobtz/r-actions/.github/workflows/mutation.yml@v1
+    with:
+      # libhs with the runner's clang 18, unmutated; then the tests, one
+      # file per command, with Mull's clang at -O0. The last command runs
+      # them once with no mutant active, so a failing test fails the job
+      # (mull-runner's own status is not checked).
+      build: >-
+        CC=clang-18 CXX=clang++-18 CFLAGS=-O1 CXXFLAGS=-O1
+        tools/fuzz/build-libhs.sh "$RUNNER_TEMP/hs" &&
+        make -C tools/ctest ctest CC="$MULL_CC" CFLAGS="-g -Wall"
+        HS_OUT="$RUNNER_TEMP/hs" &&
+        tools/ctest/ctest
+      tests: tools/ctest/ctest
+      include: |
+        .*/src/core\.c$
