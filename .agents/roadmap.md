@@ -656,6 +656,11 @@ r-universe install line. The build material moved to a new article,
     for r-actions.
   - A PCRE2 heap limit for `hs_capture()`: #104 narrowed the claim
     instead, since the limit would be a new argument.
+  - Taking the libhs build out of gctorture's 10-minute pull-request
+    budget ([#126](https://github.com/pedrobtz/vectorscan/issues/126)):
+    the build took 183 to 313 seconds of it on the Stage 7 pull request,
+    which passed at 577 seconds. It is runner cost, not correctness, and
+    the libhs CI cache of §11 is the fix.
   - The other TRE regular expressions in `R/`: string flags,
     `hs_read_patterns()`, combination expressions and an error message.
     None is on a path the alloc-failure workload takes, and their
