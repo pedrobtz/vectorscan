@@ -20,3 +20,7 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/coverage.yml@45cfa07adfc8f1a981df10c8c7006e14fa931cf1 # v1.56.0
     permissions:
       contents: write
+    with:
+      # A floor a few points under the 96.6% of the Stage 7 review (b8a0e02),
+      # so that a change that drops coverage goes red (#113).
+      fail-under: 90

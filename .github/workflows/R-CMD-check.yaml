@@ -36,13 +36,16 @@ jobs:
       # dispatch, and on a pull request labelled `full-ci`.
       profile: auto
       # The shared four legs plus Windows R-devel, the combination CRAN's own
-      # Windows check runs. Full profile only.
+      # Windows check runs, and aarch64 Linux, which configure accepts
+      # (design §9) and r-universe builds binaries for (#101). Full profile
+      # only: `quick` runs `quick-runners`.
       runners: >-
         [{"os": "macos-latest", "r": "release"},
          {"os": "windows-latest", "r": "release"},
          {"os": "windows-latest", "r": "devel"},
          {"os": "ubuntu-latest", "r": "release"},
-         {"os": "ubuntu-latest", "r": "oldrel-1"}]
+         {"os": "ubuntu-latest", "r": "oldrel-1"},
+         {"os": "ubuntu-24.04-arm", "r": "release"}]
       # CRAN's NOSUGGESTS and NOLD flavors, full profile only; roadmap
       # Stage 5 names both. nosuggests checks that testthat, withr, knitr
       # and rmarkdown are optional in fact; nold is R built
@@ -52,6 +55,12 @@ jobs:
       nold: true
       # Each leg builds the bundled libhs twice (vignettes, then the check), so
       # use the runners' cores and allow for the slow build.
+      # VECTORSCAN_EXPECT_JIT makes test-pcre2.R assert PCRE2's JIT, which
+      # every leg's PCRE2 has but Rtools' on Windows, which the test exempts
+      # (#95). VECTORSCAN_EXPECT_PCRE2 is not set here: the source differs
+      # by leg (Rtools' on Windows, a system or the vendored one elsewhere);
+      # build-modes.yaml sets it where the job fixes the source (#94).
       env: |
         VECTORSCAN_BUILD_JOBS=4
+        VECTORSCAN_EXPECT_JIT=true
       timeout-minutes: 90

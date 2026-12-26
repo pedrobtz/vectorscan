@@ -1,11 +1,14 @@
 # The build modes R-CMD-check.yaml does not reach: linking a system libhs
 # (VECTORSCAN_USE_SYSTEM), the runtime-stub build (VECTORSCAN_ALLOW_STUBS), and
-# the two PCRE2 routes for hs_capture() (VECTORSCAN_PCRE2=system|vendored),
-# and configure's own platform handling (tools/ci/configure-test.sh), with
-# the vendored build's handling of a missing Ragel (tools/ci/ragel-test.sh).
+# the three PCRE2 routes for hs_capture() (VECTORSCAN_PCRE2=system|vendored|
+# none), and configure's own platform handling (tools/ci/configure-test.sh),
+# with the vendored build's handling of a missing Ragel
+# (tools/ci/ragel-test.sh). In the full profile also: configure.win's
+# vendored PCRE2 on Windows (#101) and the 4 GiB input straddle on the
+# system job (#96). The suite also runs shuffled and in the C locale (#114).
 #
-# Both are development conveniences, and both rot silently if nothing builds
-# them: the system path is what a distribution packager would use, and the
+# The system and stub builds are development conveniences, and both rot
+# silently if nothing builds them: the system path is what a distribution packager would use, and the
 # stub path is what keeps hs_available() and the skip_if_not(hs_available())
 # guards in the tests, examples and vignettes honest.
 #
@@ -43,6 +46,9 @@ jobs:
     uses: pedrobtz/r-actions/.github/workflows/changes.yml@v1
     with:
       name: build-modes
+      # Its `profile` output is `full` on the schedule, a dispatch and a
+      # pull request labelled `full-ci`, which the full-only steps test.
+      profile: auto
 
   build-mode:
     needs: changes
@@ -65,6 +71,9 @@ jobs:
             expect: "Vectorscan/Hyperscan support enabled"
             forbid: "building bundled Vectorscan"
             hs-available: "TRUE"
+            # The 2^32 input straddle (#96), full profile only: it needs
+            # 4 GiB of memory, which the 16 GB runner has.
+            test-4gib: "true"
           # No libhs anywhere and stubs allowed: the package must install,
           # report hs_available() == FALSE, and skip the native tests.
           - mode: stubs
@@ -87,6 +96,8 @@ jobs:
             forbid: "building vendored PCRE2"
             hs-available: "TRUE"
             pcre2-source: system
+            # Ubuntu's PCRE2 has JIT (#95).
+            expect-jit: "true"
             # No MAKEFLAGS: the bundled build's default parallelism (D6).
             makeflags: ""
             expect-jobs: "build jobs: 2 (default)"
@@ -103,9 +114,27 @@ jobs:
             forbid: ""
             hs-available: "TRUE"
             pcre2-source: vendored
+            expect-jit: "true"
             # The bundled build takes -jN from MAKEFLAGS (D6).
             makeflags: "-j3"
             expect-jobs: "build jobs: 3 (MAKEFLAGS)"
+            # The suite again on this job's install: shuffled, and under
+            # LC_ALL=C (#114).
+            extra-runs: "true"
+          # No PCRE2 at all, a supported configuration (#94): the check must
+          # pass with hs_capture() unavailable, its examples and the Get
+          # started vignette's capture chunk skipped.
+          - mode: pcre2-none
+            apt: ""
+            use-system: ""
+            allow-stubs: ""
+            pcre2: none
+            expect: "PCRE2 not available; hs_capture() will be unavailable"
+            forbid: "building vendored PCRE2"
+            hs-available: "TRUE"
+            pcre2-source: none
+            makeflags: ""
+            expect-jobs: ""
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -113,6 +142,12 @@ jobs:
       VECTORSCAN_USE_SYSTEM: ${{ matrix.use-system }}
       VECTORSCAN_ALLOW_STUBS: ${{ matrix.allow-stubs }}
       VECTORSCAN_PCRE2: ${{ matrix.pcre2 }}
+      # What test-pcre2.R asserts, so that a PCRE2 that failed to build
+      # fails the suite instead of skipping every capture test (#94, #95).
+      VECTORSCAN_EXPECT_PCRE2: ${{ matrix.pcre2-source }}
+      VECTORSCAN_EXPECT_JIT: ${{ matrix.expect-jit }}
+      VECTORSCAN_TEST_4GIB: ${{ matrix.test-4gib == 'true' && needs.changes.outputs.profile == 'full' && 'true' || '' }}
+      FULL_PROFILE: ${{ needs.changes.outputs.profile == 'full' }}
 
     steps:
       - uses: actions/checkout@v6
@@ -171,7 +206,11 @@ jobs:
           got=$(Rscript -e 'cat(vectorscan::hs_available())')
           echo "hs_available() = $got (expected $WANT_HS)"
           [ "$got" = "$WANT_HS" ]
-          if [ -n "$WANT_PCRE2" ]; then
+          if [ "$WANT_PCRE2" = none ]; then
+            got=$(Rscript -e 'cat(is.null(vectorscan:::pcre2_info()))')
+            echo "built without PCRE2: $got (expected TRUE)"
+            [ "$got" = TRUE ]
+          elif [ -n "$WANT_PCRE2" ]; then
             src=$(Rscript -e 'cat(vectorscan:::pcre2_info()$source)')
             echo "PCRE2 source = $src (expected $WANT_PCRE2)"
             [ "$src" = "$WANT_PCRE2" ]
@@ -183,6 +222,75 @@ jobs:
               exit 1
             fi
           fi
+          if [ "$MODE" = system ] && [ "$FULL_PROFILE" = true ]; then
+            # The 4 GiB test ran rather than skipped (#96).
+            if grep -qF "needs 4 GiB of memory" check/vectorscan.Rcheck/tests/testthat.Rout; then
+              echo "::error::the 4 GiB test was skipped in the full profile"
+              exit 1
+            fi
+          fi
+
+      # The suite again on the package R CMD check installed, in an order
+      # of its own (testthat's `shuffle`, with the seed printed for a
+      # rerun: set.seed(<seed>) before test_local(shuffle = TRUE)), then
+      # in the C locale, which no other leg runs (#114). The suite takes
+      # under a minute, so this runs in every profile.
+      - name: Run the tests shuffled, then under LC_ALL=C
+        if: matrix.extra-runs == 'true'
+        env:
+          R_LIBS: check/vectorscan.Rcheck
+        run: |
+          Rscript -e 'seed <- sample.int(.Machine$integer.max, 1); cat("shuffle seed:", seed, "\n"); set.seed(seed); testthat::test_local(load_package = "installed", shuffle = TRUE, stop_on_failure = TRUE)'
+          LC_ALL=C Rscript -e 'stopifnot(!l10n_info()[["UTF-8"]]); testthat::test_local(load_package = "installed", stop_on_failure = TRUE)'
+
+  # configure.win's vendored PCRE2 (#101). Windows otherwise always takes
+  # Rtools' PCRE2, so build_vendored_pcre2_win(), its PCRE2_STATIC flags and
+  # the CRLF fix of its header are built on no other leg. The vendored
+  # PCRE2 has JIT, so test-pcre2.R asserts it here, where it exempts Rtools'.
+  # Full profile only: it is the workflow's one Windows job, and the
+  # bundled build takes most of an hour there.
+  windows-pcre2-vendored:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.docs-only != 'true' && needs.changes.outputs.profile == 'full' }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      VECTORSCAN_PCRE2: vendored
+      VECTORSCAN_EXPECT_PCRE2: vendored
+      VECTORSCAN_EXPECT_JIT: "true"
+      VECTORSCAN_BUILD_JOBS: 4
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          args: 'c("--no-manual", "--as-cran")'
+          upload-snapshots: true
+
+      - name: Confirm the vendored PCRE2
+        shell: bash
+        run: |
+          set -eu
+          log=check/vectorscan.Rcheck/00install.out
+          grep -F "configure.win:" "$log"
+          grep -qF "configure.win: PCRE2 vendored (vendored)" "$log"
+          export R_LIBS="check/vectorscan.Rcheck"
+          src=$(Rscript -e 'cat(vectorscan:::pcre2_info()$source)')
+          echo "PCRE2 source = $src (expected vendored)"
+          [ "$src" = vendored ]
 
   # configure's and configure.win's platform handling, with cmake and the
   # compiler faked: the architecture check (D4) and the build parallelism
