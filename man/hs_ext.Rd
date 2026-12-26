@@ -13,15 +13,24 @@ hs_ext(
 )
 }
 \arguments{
-\item{min_offset, max_offset, min_length}{Optional non-negative offsets.}
+\item{min_offset, max_offset}{Optional bounds on the end offset of a match:
+it must end at least \code{min_offset} and at most \code{max_offset} bytes into
+the data.}
 
-\item{edit_distance, hamming_distance}{Optional non-negative distances.}
+\item{min_length}{Optional minimum length of a match in bytes, from its
+start to its end.}
+
+\item{edit_distance, hamming_distance}{Optional distances: a match may be
+within this many edits (insertions, deletions, substitutions) or
+substitutions of the expression.}
 }
 \value{
-An object that can be passed to \code{hs_compile()} through \code{ext}.
+An object of class \code{hs_ext}, for \code{hs_compile()}'s \code{ext} argument
+or a rules data frame's \code{ext} column.
 }
 \description{
-\code{hs_ext()} creates extended compile parameters for one expression.
+\code{hs_ext()} creates extended compile parameters for one expression. Each
+is a non-negative whole number, at most 2^53, or \code{NULL} to leave it unset.
 }
 \examples{
 hs_ext(min_length = 3)
