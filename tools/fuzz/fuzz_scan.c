@@ -4,14 +4,18 @@
    A fixed set of trusted patterns is compiled once, in each of the three
    modes. Each input is a subject and a list of cuts:
 
-     byte 0          the number of cuts, k = byte 0 & 15
+     byte 0          the number of cuts, k = byte 0 & 15; with bit 4
+                     (0x10) set, the stream is compressed and expanded
+                     into a new stream at every cut; with bit 5 (0x20),
+                     copied to a new stream at every cut
      bytes 1 to k    the lengths of the first k pieces (each clamped to
                      what is left of the subject)
      the rest        the subject; the last piece is whatever the cuts
                      leave
 
    The subject is scanned whole in block mode, piece by piece in stream
-   mode (hs_scan_stream() per piece, then hs_close_stream()), and as the
+   mode (hs_scan_stream() per piece, then hs_close_stream(), the stream
+   carried across the cuts as the header says), and as the
    pieces in vectored mode. All three must report the same matches: the
    same pattern ids and end offsets, and the same start offsets for the
    patterns with HS_FLAG_SOM_LEFTMOST. A difference aborts, which
@@ -70,6 +74,14 @@ static const pattern_t bytes_patterns[] = {
     {"zz", HS_FLAG_SINGLEMATCH},
     {"[0-9a-f]{8}-[0-9a-f]{4}", 0},
     {"(?i)get /[a-z]+ http", SOM},
+    {"k[a-z]{30,60}m", 0},
+    {"(foo|bar)\\d{15,30}", 0},
+    {"z[xy]{8,}w", SOM},
+    {"[a-c]+d[a-c]{3,5}e", SOM},
+    {"t(?:ab|c){20,40}u", 0},
+    {"\\s{50,100}z", 0},
+    {"r.{5,9}s.{20}", SOM},
+    {"(a|b)[^c]*c{2,}d", SOM},
 };
 
 static const pattern_t utf8_patterns[] = {
@@ -97,8 +109,8 @@ static set_t sets[2];
 
 static hs_database_t *compile_one(const pattern_t *p, unsigned int n,
                                   unsigned int mode) {
-  const char *expressions[32];
-  unsigned int flags[32], ids[32];
+  const char *expressions[64];
+  unsigned int flags[64], ids[64];
   for (unsigned int i = 0; i < n; i++) {
     expressions[i] = p[i].expression;
     flags[i] = p[i].flags;
@@ -226,9 +238,33 @@ static void report(const char *mode, const set_t *s, const match_t *a,
   }
 }
 
+/* A stream with the same state as `st`, which is closed without
+   reporting anything: through hs_compress_stream() and
+   hs_expand_stream() (`how` 1) or hs_copy_stream() (`how` 2). */
+static hs_stream_t *carry(const set_t *s, hs_stream_t *st, int how) {
+  hs_stream_t *next = NULL;
+  if (how == 1) {
+    size_t need = 0;
+    if (hs_compress_stream(st, NULL, 0, &need) != HS_INSUFFICIENT_SPACE) {
+      fprintf(stderr, "fuzz_scan: hs_compress_stream() did not size\n");
+      abort();
+    }
+    char *buf = malloc(need ? need : 1);
+    size_t used = 0;
+    if (buf == NULL) abort();
+    check(hs_compress_stream(st, buf, need, &used), "hs_compress_stream");
+    check(hs_expand_stream(s->stream, &next, buf, used), "hs_expand_stream");
+    free(buf);
+  } else {
+    check(hs_copy_stream(&next, st), "hs_copy_stream");
+  }
+  check(hs_close_stream(st, NULL, NULL, NULL), "hs_close_stream");
+  return next;
+}
+
 static void scan_set(const set_t *s, const char *subject, size_t n,
                      const char **pieces, const unsigned int *lengths,
-                     unsigned int npieces) {
+                     unsigned int npieces, int how) {
   vctrsn_matches_t *block = new_matches();
   check(hs_scan(s->block, subject, (unsigned int)n, 0, s->scratch,
                 vctrsn_matches_handler, block),
@@ -249,6 +285,7 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
     check(hs_scan_stream(st, p, len, 0, s->scratch, vctrsn_matches_handler,
                          stream),
           "hs_scan_stream");
+    if (how && i + 1 < npieces) st = carry(s, st, how);
   }
   check(hs_close_stream(st, s->scratch, vctrsn_matches_handler, stream),
         "hs_close_stream");
@@ -283,6 +320,7 @@ static void scan_set(const set_t *s, const char *subject, size_t n,
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   if (size == 0) return 0;
   unsigned int k = data[0] & 15;
+  int how = (data[0] & 0x10) ? 1 : (data[0] & 0x20) ? 2 : 0;
   if (size < 1 + (size_t)k) return 0;
   const char *subject = (const char *)data + 1 + k;
   size_t n = size - 1 - k;
@@ -300,9 +338,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   pieces[k] = subject + at;
   lengths[k] = (unsigned int)(n - at);
 
-  scan_set(&sets[0], subject, n, pieces, lengths, k + 1);
+  scan_set(&sets[0], subject, n, pieces, lengths, k + 1, how);
   if (vctrsn_utf8_invalid_at((const unsigned char *)subject, n) == n) {
-    scan_set(&sets[1], subject, n, pieces, lengths, k + 1);
+    scan_set(&sets[1], subject, n, pieces, lengths, k + 1, how);
   }
   return 0;
 }
