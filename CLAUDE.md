@@ -31,9 +31,10 @@ checks what.
 
 ## Current state
 
-As of 2026-12-25: everything in the design's §3 works and is tested; the
-package is public at 0.0.0.9000 and not yet on r-universe or CRAN. 0.1.0
-goes to r-universe first, CRAN later. configure refuses architectures
+As of 2026-12-26: everything in the design's §3 works and is tested; the
+version is 0.1.0, not yet tagged and not yet on r-universe or CRAN. The
+Review stage (#49) is what is left. 0.1.0 goes to r-universe first, CRAN
+later. configure refuses architectures
 Vectorscan does not support (design §9).
 
 ## Versions and dependents
@@ -118,7 +119,12 @@ Two layers, bridged by `.Call`:
   static fat-runtime objects with `POSITION_INDEPENDENT_CODE FALSE`, so
   `CMAKE_POSITION_INDEPENDENT_CODE` does not reach them; only a compiler
   that defaults to PIE hides it. `tools/ci/configure-test.sh` asserts the
-  flag (#66).
+  flag (#66, upstream VectorCamp/vectorscan#455).
+- **Nothing generated is left under `src/` with CRLF endings.** The bundled
+  builds' install directories stay under `src/vendor` after an install, and
+  CMake writes `hs_version.h` and `pcre2.h` with CRLF on Windows, which
+  R CMD check notes. `configure.win` converts them;
+  `tools/ci/configure-test.sh` asserts it.
 - **`src/core.c` includes neither R's headers nor Vectorscan's.** The C
   tests and the fuzz target compile it without R; anything that needs
   either belongs in `vectorscan.c` or `utf8.c`.
@@ -188,3 +194,7 @@ build.
   workflow) fails on anything `tools/vendor/fetch` did not produce. Add a
   patch, list it in the manifest and `inst/COPYRIGHTS`, and re-run
   `tools/vendor/fetch`. See `src/vendor/README.md`.
+- **Reported upstream, worked around here** (details in
+  `src/vendor/README.md`): VectorCamp/vectorscan#451 (#4, patch 0005),
+  #452 (#60, the fuzzer drops the repeated match), #453 (#62, alignment
+  check off in the fuzzed libhs) and #455 (#66, `-fPIC` from configure).
