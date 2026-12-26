@@ -174,3 +174,49 @@ stop_compile_error <- function(expression, reason) {
   )
   stop(condition)
 }
+
+# Raised from C (vctrsn_pcre2_compile() in src/capture.c) when PCRE2 rejects
+# a capture pattern: vectorscan_error_compile, as for Vectorscan's compiler,
+# with `offset` (the zero-based byte offset PCRE2 reports) as well. The C
+# compiles one pattern, so `expression` is 0; a caller compiling several
+# formats gives the format's own index and `label` (#80).
+stop_pcre2_compile_error <- function(
+  offset,
+  reason,
+  expression = 0L,
+  label = NULL
+) {
+  where <- if (is.null(label)) "" else sprintf(" in format %s", label)
+  condition <- structure(
+    list(
+      message = sprintf(
+        "Invalid pattern%s at offset %d: %s",
+        where,
+        offset,
+        reason
+      ),
+      call = NULL,
+      expression = as.integer(expression),
+      offset = as.integer(offset),
+      reason = reason
+    ),
+    class = c(
+      "vectorscan_error_compile",
+      "vectorscan_error",
+      "error",
+      "condition"
+    )
+  )
+  stop(condition)
+}
+
+# Raised from C (src/capture.c) in a build without PCRE2 (#80).
+stop_no_pcre2 <- function() {
+  stop_vectorscan(
+    paste(
+      "This build of vectorscan has no PCRE2, so capture groups are",
+      "unavailable. Reinstall it with a system PCRE2 or the bundled one."
+    ),
+    class = "vectorscan_error_unavailable"
+  )
+}

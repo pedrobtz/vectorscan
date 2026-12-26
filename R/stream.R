@@ -26,15 +26,30 @@ hs_stream_open <- function(database) {
     database
   )
   stream$database <- database
-  stream$closed <- FALSE
   class(stream) <- "hs_stream"
   stream
 }
 
+# "open", "stopped", "closed" or "invalid". The state is kept in C, with
+# the stream (vctrsn_stream_t), so that a copy restored by readRDS(), whose
+# pointer is gone, reads as invalid rather than as a stale flag (#73, #106).
+stream_state <- function(stream) {
+  .Call(vctrsn_hs_stream_state, stream$ptr)
+}
+
 #' @export
 print.hs_stream <- function(x, ...) {
-  state <- if (isTRUE(x$closed)) "closed" else "open"
+  state <- stream_state(x)
   cat(sprintf("<hs_stream: %s>\n", state))
+  note <- switch(
+    state,
+    stopped = "  a scan stopped it, so it scans nothing more; close it to free it",
+    invalid = "  the handle is no longer valid; open a new stream",
+    NULL
+  )
+  if (!is.null(note)) {
+    cat(note, "\n", sep = "")
+  }
   invisible(x)
 }
 
@@ -42,7 +57,7 @@ check_stream <- function(stream) {
   if (!inherits(stream, "hs_stream")) {
     stop_vectorscan("`stream` must be an `hs_stream` object.")
   }
-  if (isTRUE(stream$closed)) {
+  if (identical(stream_state(stream), "closed")) {
     stop_vectorscan("`stream` is already closed.")
   }
 
@@ -51,14 +66,25 @@ check_stream <- function(stream) {
 
 #' Scan a stream chunk
 #'
+#' A callback that stops the scan, by returning `TRUE` or by an error or an
+#' interrupt, ends the stream: Vectorscan scans nothing more on it, so a
+#' later `hs_stream_scan()` fails with an error of class
+#' `vectorscan_error_scan_terminated`, and [hs_stream_close()] frees it and
+#' returns no matches. `print()` shows such a stream as stopped. So does a
+#' scan whose matches could not be kept for lack of memory.
+#'
 #' @param stream An open `hs_stream`.
 #' @param data A raw vector or string, scanned and checked as in
 #'   [hs_scan()].
 #' @param callback Optional function called as
-#'   `callback(id, from, to, flags, context)`. Return `TRUE` to stop scanning.
-#' @param context Optional object passed to `callback`.
+#'   `callback(id, from, to, flags, context)` for each match. Return `TRUE`
+#'   (a single `TRUE`) to stop scanning, which ends the stream; any other
+#'   value continues.
+#' @param context Optional object passed to `callback` as it is, never
+#'   evaluated.
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
+#' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -75,16 +101,15 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 
   database <- stream$database
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_stream_scan,
     stream$ptr,
     database$scratch,
     as_hs_raw(data, check = utf8_check(database)),
-    callback %||% NULL,
-    context
+    callback
   )
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))
@@ -95,9 +120,21 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 
 #' Close a stream
 #'
+#' Reports the matches that are only known at the end of the stream (a
+#' pattern anchored with `$`, say) and frees the stream. A stream a callback
+#' stopped (see [hs_stream_scan()]) has none to report: closing it only
+#' frees it. A close that fails, as one called from a callback of a scan on
+#' the same database does (`vectorscan_error_scratch_in_use`), leaves the
+#' stream open, so a later close still works.
+#'
 #' @inheritParams hs_stream_scan
+#' @param callback Optional function called as
+#'   `callback(id, from, to, flags, context)` for each match found at the
+#'   end of the stream. Return `TRUE` (a single `TRUE`) to report no more;
+#'   any other value continues. The stream is freed either way.
 #' @return A data frame of matches found while closing when `callback` is
 #'   `NULL`; otherwise the number of callback invocations, invisibly.
+#' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -113,16 +150,14 @@ hs_stream_close <- function(stream, callback = NULL, context = NULL) {
 
   database <- stream$database
   has_callback <- !is.null(callback)
-  callback <- make_match_callback(callback, database)
+  callback <- make_match_callback(callback, database, context)
   matches <- .Call(
     vctrsn_hs_stream_close,
     stream$ptr,
     database$scratch,
-    callback %||% NULL,
-    context
+    callback
   )
-  stream$closed <- TRUE
-  rethrow_callback_error(callback)
+  finish_callback(callback)
 
   if (has_callback) {
     return(invisible(matches))
