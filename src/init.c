@@ -44,6 +44,7 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
                          SEXP first_only,
                          SEXP check);
 SEXP vctrsn_test_matches(SEXP fail_next);
+SEXP vctrsn_test_match_capacity(SEXP max);
 SEXP vctrsn_prepare_subjects(SEXP x, SEXP check, SEXP arg);
 
 static const R_CallMethodDef CallEntries[] = {
@@ -61,6 +62,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_deserialize", (DL_FUNC)&vctrsn_hs_deserialize, 1},
     {"vctrsn_hs_scan_many", (DL_FUNC)&vctrsn_hs_scan_many, 5},
     {"vctrsn_test_matches", (DL_FUNC)&vctrsn_test_matches, 1},
+    {"vctrsn_test_match_capacity", (DL_FUNC)&vctrsn_test_match_capacity, 1},
     {"vctrsn_prepare_subjects", (DL_FUNC)&vctrsn_prepare_subjects, 3},
     {"vctrsn_hs_version", (DL_FUNC)&vctrsn_hs_version, 0},
     {"vctrsn_hs_header_constants", (DL_FUNC)&vctrsn_hs_header_constants, 0},

@@ -27,3 +27,49 @@ test_that("a build without PCRE2 raises vectorscan_error_unavailable (#80)", {
   skip_if_not(is.null(vectorscan:::pcre2_info()), "built with PCRE2")
   expect_error(hs_capture("(a)", "a"), class = "vectorscan_error_unavailable")
 })
+
+test_that("match buffers that cannot grow raise vectorscan_error_nomem (#80)", {
+  skip_if_not(hs_available())
+
+  # The next match buffer holds one match, so the second cannot be kept:
+  # what a failed realloc() in the match handler does.
+  capacity <- function() {
+    .Call(vectorscan:::vctrsn_test_match_capacity, 1)
+  }
+  live <- function() {
+    gc()
+    .Call(vectorscan:::vctrsn_test_matches, FALSE)
+  }
+  db <- hs_compile("a")
+  vdb <- hs_compile(hs_database(HS_MODE_VECTORED), "a")
+  sdb <- hs_compile(hs_database(HS_MODE_STREAM), "a")
+  calls <- list(
+    hs_scan = function() hs_scan(db, "aaa"),
+    hs_scan_vector = function() hs_scan_vector(vdb, c("aa", "a")),
+    hs_match = function() hs_match(db, c("a", "aa")),
+    hs_stream_scan = function() {
+      stream <- hs_stream_open(sdb)
+      on.exit(hs_stream_close(stream))
+      hs_stream_scan(stream, "aaa")
+    }
+  )
+  for (name in names(calls)) {
+    capacity()
+    err <- expect_error(calls[[name]](), class = "vectorscan_error_nomem")
+    expect_s3_class(err, "vectorscan_error_native")
+    expect_identical(live(), 0L, info = name)
+    # The one-shot limit is gone, and the scratch is free.
+    expect_identical(nrow(calls[[name]]()), 3L, info = name)
+  }
+
+  # A stream whose matches could not be kept is stopped (#73).
+  stream <- hs_stream_open(sdb)
+  capacity()
+  expect_error(hs_stream_scan(stream, "aa"), class = "vectorscan_error_nomem")
+  expect_output(print(stream), "stopped")
+  expect_error(
+    hs_stream_scan(stream, "a"),
+    class = "vectorscan_error_scan_terminated"
+  )
+  expect_identical(nrow(hs_stream_close(stream)), 0L)
+})

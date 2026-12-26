@@ -94,6 +94,8 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
 
 SEXP vctrsn_test_matches(SEXP fail_next) { return Rf_ScalarInteger(0); }
 
+SEXP vctrsn_test_match_capacity(SEXP max) { return R_NilValue; }
+
 #else
 
 #include <hs/hs.h>
@@ -344,9 +346,13 @@ static void stop_compile_error(int expression, const char *message) {
 }
 
 /* Match buffers not yet freed, and a failure to inject once they exist:
-   both for the tests (vctrsn_test_matches()). */
+   both for the tests (vctrsn_test_matches()). `next_capacity`, when not 0,
+   is the most matches the next match buffer may hold, once
+   (vctrsn_test_match_capacity()): a buffer that cannot grow, as when
+   realloc() fails in the match handler. */
 static int live_matches = 0;
 static int fail_after_matches = 0;
+static size_t next_capacity = 0;
 
 static void matches_finalizer(SEXP xptr) {
   vctrsn_matches_t *m = (vctrsn_matches_t *)R_ExternalPtrAddr(xptr);
@@ -362,10 +368,11 @@ static void matches_finalizer(SEXP xptr) {
 static SEXP matches_owner(int with_inputs, int with_flags) {
   SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
   R_RegisterCFinalizerEx(xptr, matches_finalizer, TRUE);
-  vctrsn_matches_t *m =
-      vctrsn_matches_new(with_inputs, with_flags, (size_t)R_XLEN_T_MAX);
+  size_t max = next_capacity > 0 ? next_capacity : (size_t)R_XLEN_T_MAX;
+  next_capacity = 0;
+  vctrsn_matches_t *m = vctrsn_matches_new(with_inputs, with_flags, max);
   if (m == NULL) {
-    Rf_error("Out of memory while collecting Vectorscan matches.");
+    stop_hs_error(HS_NOMEM, "match collection");
   }
   R_SetExternalPtrAddr(xptr, m);
   live_matches++;
@@ -500,7 +507,7 @@ static SEXP finish_scan(hs_error_t hs_err,
 
   if (ctx->matches != NULL && ctx->matches->failed) {
     scan_release(owner);
-    Rf_error("Out of memory while collecting Vectorscan matches.");
+    stop_hs_error(HS_NOMEM, operation);
   }
 
   if (hs_err != HS_SUCCESS && hs_err != HS_SCAN_TERMINATED) {
@@ -892,7 +899,7 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
 
     if (m->failed) {
       matches_finalizer(owner);
-      Rf_error("Out of memory while collecting Vectorscan matches.");
+      stop_hs_error(HS_NOMEM, "block scan");
     }
     if (hs_err != HS_SUCCESS && hs_err != HS_SCAN_TERMINATED) {
       matches_finalizer(owner);
@@ -943,6 +950,14 @@ SEXP vctrsn_test_matches(SEXP fail_next) {
     fail_after_matches = 1;
   }
   return Rf_ScalarInteger(live_matches);
+}
+
+/* For the tests: the next match buffer holds at most `max` matches, so
+   that the match handler's failure to grow it (#29) can be reached. */
+SEXP vctrsn_test_match_capacity(SEXP max) {
+  double value = Rf_asReal(max);
+  next_capacity = value >= 1 ? (size_t)value : 0;
+  return R_NilValue;
 }
 
 #endif
