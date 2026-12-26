@@ -60,6 +60,16 @@ check_stream <- function(stream) {
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
 #' @export
+#' @examples
+#' if (hs_available()) {
+#'   db <- hs_database(HS_MODE_STREAM)
+#'   hs_compile(db, "foo.*bar")
+#'   stream <- hs_stream_open(db)
+#'   hs_stream_scan(stream, "foo and ")
+#'   # A match can span chunks; `to` counts from the start of the stream.
+#'   hs_stream_scan(stream, "then bar")
+#'   hs_stream_close(stream)
+#' }
 hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
   check_stream(stream)
 
@@ -89,6 +99,15 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 #' @return A data frame of matches found while closing when `callback` is
 #'   `NULL`; otherwise the number of callback invocations, invisibly.
 #' @export
+#' @examples
+#' if (hs_available()) {
+#'   db <- hs_database(HS_MODE_STREAM)
+#'   # A match anchored to the end is only known when the stream closes.
+#'   hs_compile(db, "bar$")
+#'   stream <- hs_stream_open(db)
+#'   hs_stream_scan(stream, "foobar")
+#'   hs_stream_close(stream)
+#' }
 hs_stream_close <- function(stream, callback = NULL, context = NULL) {
   check_stream(stream)
 

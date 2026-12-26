@@ -48,6 +48,12 @@ hs_serialize <- function(database) {
 #' @param bytes A raw vector produced by `hs_serialize()`.
 #' @return A compiled `hs_database` object.
 #' @export
+#' @examples
+#' if (hs_available()) {
+#'   db <- hs_compile("foo")
+#'   restored <- hs_deserialize(hs_serialize(db))
+#'   hs_detect(restored, c("food", "bar"))
+#' }
 hs_deserialize <- function(bytes) {
   if (!is.raw(bytes)) {
     stop_vectorscan("`bytes` must be a raw vector.")
@@ -105,6 +111,14 @@ mode_from_info <- function(info) {
 #' @param path File path to write.
 #' @return `path`, invisibly.
 #' @export
+#' @examples
+#' if (hs_available()) {
+#'   db <- hs_compile("foo")
+#'   path <- tempfile()
+#'   hs_save(db, path)
+#'   hs_detect(hs_load(path), c("food", "bar"))
+#'   unlink(path)
+#' }
 hs_save <- function(database, path) {
   bytes <- hs_serialize(database)
   ids <- attr(bytes, "hs_pattern_ids", exact = TRUE)
@@ -132,6 +146,14 @@ hs_save <- function(database, path) {
 #' @param path File path to read.
 #' @return A compiled `hs_database` object.
 #' @export
+#' @examples
+#' if (hs_available()) {
+#'   path <- tempfile()
+#'   hs_save(hs_compile(c(greeting = "hel+o")), path)
+#'   db <- hs_load(path)
+#'   hs_match(db, "hello")
+#'   unlink(path)
+#' }
 hs_load <- function(path) {
   bytes <- readBin(path, what = "raw", n = file.info(path)$size)
   if (length(bytes) < 8L || !identical(bytes[1:8], save_magic)) {

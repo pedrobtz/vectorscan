@@ -50,10 +50,10 @@ time_it <- function(expr, n = 5L) {
 }
 ```
 
-## A realistic pattern catalogue
+## A realistic pattern catalog
 
-The same secret/PII-detection patterns from the introductory vignette.
-We then pad the set with synthetic literal patterns so we can study how
+A few patterns for secrets and personally identifiable information. We
+then pad the set with synthetic literal patterns so we can study how
 each engine scales as the rule count grows. The filler patterns are
 literals that do not occur in the corpus — i.e. the engines do real
 work but report no matches, isolating the *cost of looking*.
@@ -154,7 +154,7 @@ whole point of compiling N patterns into one automaton.
 
 Fix the rule set, grow the corpus. Both engines should scale linearly
 in input size; the differentiator is the constant factor and the
-allocation behaviour.
+allocation behavior.
 
 ```{r}
 patterns <- make_patterns(50L)
@@ -266,7 +266,8 @@ actively hurts:
 - **One simple pattern, one short string.** Base R or `stringi` is
   smaller, faster to set up, and has no native dependency.
 - **You need capture groups.** Vectorscan reports overall match
-  offsets only — it does not return capture text. Use PCRE.
+  offsets only — it does not return capture text. Use `hs_capture()`,
+  which captures with PCRE2.
 - **You need backreferences or lookaround.** Not supported by
   Vectorscan's core matcher. Use PCRE.
 - **Replacement, not matching.** Vectorscan finds matches; it does not
@@ -296,4 +297,4 @@ A few things to keep in mind when reading these numbers:
 - Vectorscan reports a match *event* per accepted end offset; base R
   reports a single span per match. The engines are not strictly doing
   the same work, but for typical "find all hits" tasks the comparison
-  is fair after the dedupe pass shown in the introductory vignette.
+  is fair once matches that share a start are reduced to one.
