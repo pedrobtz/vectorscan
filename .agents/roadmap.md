@@ -55,7 +55,7 @@ else was tuned.
 | 4a | [Lifecycle, limits and oracles](#stage-4a--lifecycle-limits-and-oracles) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | [#57](https://github.com/pedrobtz/vectorscan/pull/57) | 2026-12-26 |
 | 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | [#58](https://github.com/pedrobtz/vectorscan/pull/58) | 2026-12-26 |
 | 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | [#61](https://github.com/pedrobtz/vectorscan/pull/61) | 2026-12-26 |
-| 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
+| 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | [#65](https://github.com/pedrobtz/vectorscan/pull/65) | 2026-12-26 |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
 <!-- markdownlint-enable MD013 -->
@@ -477,6 +477,18 @@ ASan, every platform leg (Windows R-devel included), `nosuggests`,
 - A full-profile run is green on the pull request, a dispatched one is
   green on the merge commit, and a dispatched step-100 gctorture run is
   green on the pull request's last commit.
+
+**As built (2026-12-26).** The full set dispatched on main at `474293a`
+was green: R-CMD-check (five platform legs and the four containers),
+native-checks, build-modes, gctorture at step 100, the half-hour fuzz run,
+alloc-failure and mutation (62 of 65 mutants killed). It had not run
+`nosuggests` or `nold`, which r-actions leaves off by default; the caller
+now turns both on. `nold` passed at once. `nosuggests`, on Fedora's GCC,
+found two defects: the bundled fat runtime was not position-independent,
+so `vectorscan.so` failed to link
+([#66](https://github.com/pedrobtz/vectorscan/issues/66), fixed in
+configure with a `configure-test.sh` case), and `tests/testthat.R` loaded
+testthat unguarded. No `gctorture` issue was open.
 
 **Design.** None; this stage checks the whole package.
 

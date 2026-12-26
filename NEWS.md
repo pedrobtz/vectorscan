@@ -58,6 +58,10 @@
   `-jN` in `MAKEFLAGS`, as R's own make does, default 2.
   `VECTORSCAN_BUILD_JOBS` still overrides it, and must be a positive
   integer.
+- The package installs with a compiler that does not build
+  position-independent code by default, such as Fedora's GCC. The bundled
+  Vectorscan's fat runtime was built without `-fPIC` and failed to link
+  (#66).
 - In a stub build, every native call fails with the class
   `vectorscan_error_unavailable`.
 - An error raised inside a match callback now reaches the caller unchanged,
