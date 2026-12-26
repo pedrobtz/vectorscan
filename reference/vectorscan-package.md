@@ -31,6 +31,9 @@ Other contributors:
 - Arm Limited (Vectorscan, bundled in src/vendor/vectorscan) \[copyright
   holder\]
 
+- Jongsoo Park (Patched Boost Graph header, bundled in
+  src/vendor/vectorscan) \[copyright holder\]
+
 - University of Cambridge (PCRE2, bundled in src/vendor/pcre2)
   \[copyright holder\]
 

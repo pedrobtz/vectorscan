@@ -37,3 +37,14 @@ rule. To take rules from an untrusted source, take the patterns and
 compile them with
 [`hs_compile()`](https://pedrobtz.github.io/vectorscan/reference/hs_compile.md)
 instead.
+
+## Examples
+
+``` r
+if (hs_available()) {
+  db <- hs_compile("foo")
+  restored <- hs_deserialize(hs_serialize(db))
+  hs_detect(restored, c("food", "bar"))
+}
+#> [1]  TRUE FALSE
+```

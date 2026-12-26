@@ -26,3 +26,15 @@ hs_save(database, path)
 ## Value
 
 `path`, invisibly.
+
+## Examples
+
+``` r
+if (hs_available()) {
+  db <- hs_compile("foo")
+  path <- tempfile()
+  hs_save(db, path)
+  hs_detect(hs_load(path), c("food", "bar"))
+  unlink(path)
+}
+```

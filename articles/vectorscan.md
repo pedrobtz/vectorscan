@@ -240,4 +240,4 @@ with
 - [`?hs_ext`](https://pedrobtz.github.io/vectorscan/reference/hs_ext.md):
   minimum lengths, offsets and approximate matching.
 - [Reference](https://pedrobtz.github.io/vectorscan/reference/index.html):
-  every function, including serialisation and Hyperscan pattern files.
+  every function, including serialization and Hyperscan pattern files.

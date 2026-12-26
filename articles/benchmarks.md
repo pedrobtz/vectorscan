@@ -37,10 +37,10 @@ time_it <- function(expr, n = 5L) {
 }
 ```
 
-## A realistic pattern catalogue
+## A realistic pattern catalog
 
-The same secret/PII-detection patterns from the introductory vignette.
-We then pad the set with synthetic literal patterns so we can study how
+A few patterns for secrets and personally identifiable information. We
+then pad the set with synthetic literal patterns so we can study how
 each engine scales as the rule count grows. The filler patterns are
 literals that do not occur in the corpus — i.e. the engines do real work
 but report no matches, isolating the *cost of looking*.
@@ -123,10 +123,10 @@ results <- do.call(rbind, lapply(n_extra_grid, function(n_extra) {
 
 results
 #>   n_patterns vectorscan base_pcre base_tre
-#> 1          7      0.001     0.005    0.012
-#> 2         32      0.001     0.006    0.038
-#> 3        107      0.001     0.006    0.115
-#> 4        507      0.001     0.008    0.530
+#> 1          7      0.002     0.010    0.022
+#> 2         32      0.002     0.010    0.071
+#> 3        107      0.002     0.010    0.218
+#> 4        507      0.002     0.015    1.005
 ```
 
 Compute throughput in MB/s so the columns are easy to read.
@@ -142,10 +142,10 @@ throughput <- data.frame(
 )
 throughput
 #>   n_patterns vectorscan_mb_s base_pcre_mb_s base_tre_mb_s
-#> 1          7           171.7           34.3          14.3
-#> 2         32           171.7           28.6           4.5
-#> 3        107           171.7           28.6           1.5
-#> 4        507           171.7           21.5           0.3
+#> 1          7            85.8           17.2           7.8
+#> 2         32            85.8           17.2           2.4
+#> 3        107            85.8           17.2           0.8
+#> 4        507            85.8           11.4           0.2
 ```
 
 You should see Vectorscan stay roughly flat as rules grow, while the
@@ -156,7 +156,7 @@ whole point of compiling N patterns into one automaton.
 
 Fix the rule set, grow the corpus. Both engines should scale linearly in
 input size; the differentiator is the constant factor and the allocation
-behaviour.
+behavior.
 
 ``` r
 
@@ -181,10 +181,10 @@ size_results <- do.call(rbind, lapply(sizes, function(mult) {
 
 size_results
 #>   corpus_kb vectorscan_s base_pcre_s
-#> 1     175.3        0.001       0.006
-#> 2     876.5        0.004       0.028
-#> 3    4382.3        0.030       0.140
-#> 4   17529.3        0.113       0.554
+#> 1     175.3        0.002       0.010
+#> 2     876.5        0.009       0.049
+#> 3    4382.3        0.057       0.247
+#> 4   17529.3        0.205       0.958
 ```
 
 ## Benchmark 3 — compile cost is amortizable
@@ -216,9 +216,9 @@ data.frame(
   seconds = round(c(compile_time, load_time, scan_time), 4)
 )
 #>        step seconds
-#> 1   compile   0.016
-#> 2 save+load   0.000
-#> 3 scan once   0.001
+#> 1   compile   0.026
+#> 2 save+load   0.001
+#> 3 scan once   0.002
 ```
 
 In a real deployment you compile patterns once,
@@ -262,8 +262,8 @@ data.frame(
   seconds = round(c(cb_time, df_time), 4)
 )
 #>                        mode seconds
-#> 1    callback (counts only)   0.113
-#> 2 data frame (collects all)   0.001
+#> 1    callback (counts only)   0.213
+#> 2 data frame (collects all)   0.002
 ```
 
 On this corpus the data-frame path is dramatically faster — match
@@ -286,7 +286,9 @@ actively hurts:
 - **One simple pattern, one short string.** Base R or `stringi` is
   smaller, faster to set up, and has no native dependency.
 - **You need capture groups.** Vectorscan reports overall match offsets
-  only — it does not return capture text. Use PCRE.
+  only — it does not return capture text. Use
+  [`hs_capture()`](https://pedrobtz.github.io/vectorscan/reference/hs_capture.md),
+  which captures with PCRE2.
 - **You need backreferences or lookaround.** Not supported by
   Vectorscan’s core matcher. Use PCRE.
 - **Replacement, not matching.** Vectorscan finds matches; it does not
@@ -316,4 +318,4 @@ A few things to keep in mind when reading these numbers:
 - Vectorscan reports a match *event* per accepted end offset; base R
   reports a single span per match. The engines are not strictly doing
   the same work, but for typical “find all hits” tasks the comparison is
-  fair after the dedupe pass shown in the introductory vignette.
+  fair once matches that share a start are reduced to one.

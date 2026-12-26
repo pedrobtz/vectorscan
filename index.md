@@ -143,12 +143,38 @@ default install path builds the bundled source.
   and
   [`hs_load()`](https://pedrobtz.github.io/vectorscan/reference/hs_load.md).
 
-## Installation Requirements
+## Installation
 
-The bundled Vectorscan build needs CMake and a C and C++ compiler
-supported by R. Boost headers come from the
+`vectorscan` is not on CRAN. Install it from GitHub:
+
+``` r
+
+# install.packages("pak")
+pak::pak("pedrobtz/vectorscan")
+```
+
+Installing from source builds Vectorscan, which takes several minutes.
+
+### Supported platforms
+
+- x86-64 with SSE4.2 (Linux, macOS, Windows).
+- AArch64 (arm64), on Linux and macOS.
+- Little-endian 64-bit POWER (`ppc64le`), on Linux.
+
+CI builds and tests x86-64 Linux, x86-64 Windows and arm64 macOS.
+AArch64 Linux, `ppc64le` and Intel macOS are not exercised.
+
+On any other architecture, Windows on ARM, 32-bit platforms and
+WebAssembly (webR) among them, the install stops at configure with a
+message that names the architecture.
+
+### Build requirements
+
+The bundled Vectorscan build needs CMake (3.18.4 or later) and a C and
+C++17 compiler supported by R. Boost headers come from the
 [BH](https://cran.r-project.org/package=BH) package, which R installs as
-a build dependency.
+a build dependency. A system PCRE2 (10.34 or later) is used when there
+is one; otherwise the bundled copy is built.
 
 CMake is only needed at install time — once the package is built, the
 runtime machine does not need it.
