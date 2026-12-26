@@ -538,8 +538,8 @@ macOS app bundle is CRAN work and moved under "After 0.1.0"
 
 The full set on the first merge commit (`3ec809a`) was red in `fuzz`: a
 parallel build could fail copying the pre-generated parser sources, a race
-in patch 0001 that an install could hit too. The stage was reopened; the
-patch now copies them at configure time, and `tools/ci/ragel-test.sh`
+in patch 0001 that an install could hit too. The stage was reopened; patch
+0008 now copies them at configure time, and `tools/ci/ragel-test.sh`
 checks it
 ([#70](https://github.com/pedrobtz/vectorscan/issues/70)).
 

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tests of ragelmaker() in the vendored cmake/ragel.cmake, which
-# tools/patches/vectorscan/0001-ragel-optional.patch changes.
+# Tests of ragelmaker() in the vendored cmake/ragel.cmake, which patches 0001
+# and 0008 in tools/patches/vectorscan/ change.
 #
 # Two targets use each parser source (ragel_<name> and hs_compile), and
 # nothing orders them. CMake's Makefile generator writes a custom command's
