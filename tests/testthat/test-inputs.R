@@ -164,7 +164,7 @@ test_that("edit and Hamming distance agree with adist() and a naive window (#112
 
   random <- function(chars, n) paste(sample(chars, n, TRUE), collapse = "")
   x <- vapply(
-    1:200,
+    seq_len(property_trials(200L)),
     function(i) random(letters[1:4], sample(0:10, 1)),
     character(1)
   )
@@ -212,7 +212,8 @@ test_that("a vectored scan equals a block scan of the concatenation (#33)", {
   random_string <- function(n) {
     paste(sample(alphabet, n, replace = TRUE), collapse = "")
   }
-  for (round in 1:60) {
+  # property_trials() is in helper-trials.R.
+  for (round in seq_len(property_trials(60L))) {
     patterns <- unique(c(
       vapply(1:3, function(i) random_string(sample(1:4, 1)), character(1)),
       paste0(random_string(1), ".*", random_string(2))

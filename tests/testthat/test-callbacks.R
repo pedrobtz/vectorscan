@@ -100,8 +100,9 @@ test_that("a callback stops the scan only by returning TRUE (#84)", {
 
   # Values asLogical() reads as TRUE, and others: none of them stops.
   values <- list(1, 5L, 0.5, "TRUE", "T", c(TRUE, FALSE), NA, NULL, list(TRUE))
-  for (scan in names(callback_scans())) {
-    entry <- callback_scans()[[scan]]
+  scans <- callback_scans()
+  for (scan in names(scans)) {
+    entry <- scans[[scan]]
     expect_gt(entry$want, 1L)
     for (value in values) {
       calls <- 0L
@@ -147,8 +148,9 @@ test_that("the context reaches the callback as the value given (#77)", {
     expression = expression(a + b),
     null = NULL
   )
-  for (scan in names(callback_scans())) {
-    entry <- callback_scans()[[scan]]
+  scans <- callback_scans()
+  for (scan in names(scans)) {
+    entry <- scans[[scan]]
     for (name in names(contexts)) {
       seen <- list()
       entry$run(
@@ -170,8 +172,9 @@ test_that("the context reaches the callback as the value given (#77)", {
 test_that("warnings and messages from a callback reach the caller (#103)", {
   skip_if_not(hs_available())
 
-  for (scan in names(callback_scans())) {
-    entry <- callback_scans()[[scan]]
+  scans <- callback_scans()
+  for (scan in names(scans)) {
+    entry <- scans[[scan]]
     got <- character()
     count <- withCallingHandlers(
       entry$run(function(id, ...) {
@@ -226,8 +229,9 @@ test_that("warnings and messages from a callback reach the caller (#103)", {
 test_that("a callback left by a restart is re-signalled as an interrupt (#80, #99)", {
   skip_if_not(hs_available())
 
-  for (scan in names(callback_scans())) {
-    entry <- callback_scans()[[scan]]
+  scans <- callback_scans()
+  for (scan in names(scans)) {
+    entry <- scans[[scan]]
     calls <- 0L
     got <- tryCatch(
       entry$run(function(...) {

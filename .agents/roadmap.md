@@ -612,8 +612,11 @@ locale strips high bits instead of failing to translate (#82, now a round
 trip). A JIT-retry test's oracle was cut short by `substring()`'s
 1,000,000-character default before R 4.6.0. And the new property tests
 pushed gctorture's pull-request run past its 10-minute budget, so they
-draw a tenth of their cases under gctorture (`property_trials()`). The
-quick-step was not changed.
+draw a tenth of their cases under gctorture (`property_trials()`), as do
+the other random and exhaustive loops that cost it most: the #98 and #112
+oracles, the #33 and `validUTF8()` comparisons, the serialization damage
+loops and the #35 refusals (`property_positions()`). Every other leg runs
+them in full. The quick-step was not changed.
 
 The README is generated from `README.Rmd` and leads with the verbs and the
 r-universe install line. The build material moved to a new article,

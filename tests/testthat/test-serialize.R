@@ -194,8 +194,10 @@ test_that("every truncation and byte change of a serialized database is caught (
     if (identical(hs_match(restored, corpus), expected)) "same" else "different"
   }
 
+  # Every length and byte, or a tenth of them under gctorture
+  # (property_positions() is in helper-trials.R).
   truncated <- vapply(
-    seq_along(bytes) - 1L,
+    property_positions(length(bytes)) - 1L,
     function(n) outcome(bytes[seq_len(n)]),
     character(1)
   )
@@ -203,7 +205,7 @@ test_that("every truncation and byte change of a serialized database is caught (
 
   for (change in as.raw(c(0x01, 0x80, 0xff))) {
     changed <- vapply(
-      seq_along(bytes),
+      property_positions(length(bytes)),
       function(i) {
         damaged <- bytes # keeps the metadata attributes
         damaged[i] <- xor(damaged[i], change)
@@ -240,7 +242,7 @@ test_that("damaged hs_save() headers are refused, at every length (#34)", {
     )
   }
   truncated <- vapply(
-    seq_along(good) - 1L,
+    property_positions(length(good)) - 1L,
     function(n) load_bytes(good[seq_len(n)]),
     character(1)
   )

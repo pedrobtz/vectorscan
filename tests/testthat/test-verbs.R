@@ -28,14 +28,16 @@ test_that("hs_count(), hs_match() and hs_extract() report every occurrence a nai
   skip_if_not(hs_available())
   withr::local_seed(98)
 
+  # property_trials() is in helper-trials.R.
+  n <- property_trials(500L)
   x <- vapply(
-    1:500,
+    seq_len(n),
     function(i) {
       paste(sample(c("a", "b", "c", " "), sample(0:30, 1), TRUE), collapse = "")
     },
     character(1)
   )
-  x[c(17, 250)] <- NA
+  x[c(17L, n %/% 2L)] <- NA
   # Literal patterns, overlapping ones ("aa" in "aaa") included: Vectorscan
   # reports every end offset, and a fixed-width match starts its width
   # before it.

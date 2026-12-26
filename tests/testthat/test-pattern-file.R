@@ -2,7 +2,7 @@
 # format's description in ?hs_read_patterns, turns random rules into a
 # file, and reading the file must give the rules back; random byte changes
 # to such a file must either parse or raise the parser's own error classes.
-# property_trials() is in helper-trials.R.
+# property_trials() and property_positions() are in helper-trials.R.
 
 test_that("property tests draw every case outside gctorture", {
   withr::local_envvar(R_ACTIONS_WORKFLOW = "r-cmd-check")
@@ -10,6 +10,10 @@ test_that("property tests draw every case outside gctorture", {
   withr::local_envvar(R_ACTIONS_WORKFLOW = "gctorture")
   expect_identical(property_trials(1000L), 100L)
   expect_identical(property_trials(5L), 1L)
+  expect_identical(property_positions(25L), c(1L, 11L, 21L, 25L))
+  expect_identical(property_positions(0L), integer())
+  withr::local_envvar(R_ACTIONS_WORKFLOW = "r-cmd-check")
+  expect_identical(property_positions(25L), 1:25)
 })
 
 test_that("hs_read_patterns() reads back the rules a writer put in a file (#100)", {

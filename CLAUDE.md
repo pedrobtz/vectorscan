@@ -161,8 +161,9 @@ Two layers, bridged by `.Call`:
 - File-level definitions go in helper files (`tests/testthat/helper-*.R`);
   build-modes.yaml runs the suite shuffled and under `LC_ALL=C`.
 - A property test takes its number of random cases from
-  `property_trials(n)`, which draws a tenth of them under gctorture. The
-  pull-request gctorture run holds the whole suite to 10 minutes.
+  `property_trials(n)`, and an exhaustive one its positions from
+  `property_positions(n)`. Both give a tenth under gctorture, whose
+  pull-request run holds the whole suite to 10 minutes.
 
 ## Continuous integration
 
@@ -186,8 +187,8 @@ stub, `pcre2-none` and two PCRE2 builds that R-CMD-check does not reach, a
 Windows job for configure.win's vendored PCRE2 (full profile only), and
 `tools/ci/configure-test.sh`, gated through `changes.yml`. CI states the
 PCRE2 it expects with `VECTORSCAN_EXPECT_PCRE2` and `VECTORSCAN_EXPECT_JIT`,
-which `test-pcre2.R` asserts. It uses plain r-lib steps because the system job needs apt
-packages.
+which `test-pcre2.R` asserts. It uses plain r-lib steps because the
+system job needs apt packages.
 
 The weekly runs are on Saturdays from 04:22 to 05:07 UTC, five minutes
 apart, in the package's slot (gctorture's daily run takes 04:52).

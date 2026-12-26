@@ -1,6 +1,8 @@
 # Invalid UTF-8 in scan input under HS_FLAG_UTF8 (#35), and the scan
 # subjects' bytes ("bytes", latin1) and buffers (#56). The oracle for what
-# is valid is base R's validUTF8().
+# is valid is base R's validUTF8(). The refusal tests try every form in
+# `bad`, or the first and the last under gctorture (property_positions()
+# is in helper-trials.R).
 
 test_that("the test cases are invalid by validUTF8()", {
   expect_false(any(validUTF8(bad)))
@@ -31,8 +33,9 @@ test_that("the check agrees with validUTF8() and finds the first bad byte", {
     0xf5,
     0xff
   ))
+  # property_trials() is in helper-trials.R.
   x <- vapply(
-    seq_len(2000),
+    seq_len(property_trials(2000L)),
     function(i) {
       rawToChar(sample(pool, sample(1:6, 1), replace = TRUE))
     },
@@ -69,7 +72,7 @@ test_that("the check agrees with validUTF8() and finds the first bad byte", {
 test_that("every verb refuses invalid UTF-8 under HS_FLAG_UTF8 (#35)", {
   skip_if_not(hs_available())
   db <- hs_compile(utf8_rules)
-  for (i in seq_along(bad)) {
+  for (i in property_positions(length(bad))) {
     x <- c("ab", NA, bad[[i]], "b")
     for (patterns in list(utf8_rules, db)) {
       expect_invalid_utf8(hs_detect(patterns, x), 3L, bad_byte[[i]])
@@ -150,7 +153,7 @@ test_that("the low-level scans refuse invalid UTF-8 strings, not raw vectors", {
     "a",
     flags = HS_FLAG_UTF8
   )
-  for (i in seq_along(bad)) {
+  for (i in property_positions(length(bad))) {
     s <- paste0("a", bad[[i]])
     byte <- bad_byte[[i]] + 1L
     expect_invalid_utf8(hs_scan(block, s), 1L, byte)
@@ -186,7 +189,7 @@ test_that("hs_capture() refuses invalid UTF-8 on both paths (#35)", {
     # prefiltered and runs on every remaining element.
     reset = "^(?|(?<w>[a-z]+)|(?<w>[A-Z]+))$"
   )
-  for (i in seq_along(bad)) {
+  for (i in property_positions(length(bad))) {
     x <- c("12", bad[[i]], NA)
     expect_invalid_utf8(hs_capture("(\\d+)", x), 2L, bad_byte[[i]])
     expect_invalid_utf8(

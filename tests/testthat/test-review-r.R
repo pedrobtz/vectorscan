@@ -397,16 +397,18 @@ test_that("the leading verbs are read as the regular expression read them (#125)
     "a",
     "\u00e9"
   )
+  n <- property_trials(3000L)
   x <- c(
     NA,
     "",
-    replicate(3000, paste(sample(pieces, sample(0:4, 1), TRUE), collapse = ""))
+    replicate(n, paste(sample(pieces, sample(0:4, 1), TRUE), collapse = ""))
   )
   expected <- by_regex(x)
   expect_identical(vectorscan:::inline_utf8(x), expected)
-  # Not vacuous: both answers occur.
-  expect_gt(sum(expected), 100L)
-  expect_gt(sum(!expected), 100L)
+  # Not vacuous: both answers occur (405 TRUE of 3000 with seed 125, and 38
+  # of the 300 gctorture draws).
+  expect_gt(sum(expected), n %/% 30L)
+  expect_gt(sum(!expected), n %/% 30L)
 })
 
 # -- rules data frames ----------------------------------------------------------
