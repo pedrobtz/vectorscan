@@ -24,5 +24,5 @@ was built with (bundled or system), or `NA` in a build without one.
 hs_available()
 #> [1] TRUE
 hs_version()
-#> [1] "5.4.13 2026-12-25"
+#> [1] "5.4.14 2026-12-26"
 ```

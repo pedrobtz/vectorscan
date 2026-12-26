@@ -335,9 +335,9 @@ available for development and CI:
 
 ## Vendored Source
 
-The vendored tree is Vectorscan 5.4.13 from:
+The vendored tree is Vectorscan 5.4.14 from:
 
-<https://github.com/VectorCamp/vectorscan/tree/vectorscan/5.4.13>
+<https://github.com/VectorCamp/vectorscan/tree/vectorscan/5.4.14>
 
 Only the source and CMake files needed to build `libhs` are included.
 Upstream unit tests, command-line tools, examples, benchmarks,

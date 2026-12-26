@@ -123,10 +123,10 @@ results <- do.call(rbind, lapply(n_extra_grid, function(n_extra) {
 
 results
 #>   n_patterns vectorscan base_pcre base_tre
-#> 1          7      0.002     0.010    0.022
-#> 2         32      0.002     0.010    0.071
-#> 3        107      0.002     0.011    0.223
-#> 4        507      0.002     0.015    1.001
+#> 1          7      0.002     0.008    0.023
+#> 2         32      0.002     0.008    0.064
+#> 3        107      0.002     0.009    0.185
+#> 4        507      0.002     0.013    0.833
 ```
 
 Compute throughput in MB/s so the columns are easy to read.
@@ -142,10 +142,10 @@ throughput <- data.frame(
 )
 throughput
 #>   n_patterns vectorscan_mb_s base_pcre_mb_s base_tre_mb_s
-#> 1          7            85.8           17.2           7.8
-#> 2         32            85.8           17.2           2.4
-#> 3        107            85.8           15.6           0.8
-#> 4        507            85.8           11.4           0.2
+#> 1          7            85.8           21.5           7.5
+#> 2         32            85.8           21.5           2.7
+#> 3        107            85.8           19.1           0.9
+#> 4        507            85.8           13.2           0.2
 ```
 
 You should see Vectorscan stay roughly flat as rules grow, while the
@@ -181,10 +181,10 @@ size_results <- do.call(rbind, lapply(sizes, function(mult) {
 
 size_results
 #>   corpus_kb vectorscan_s base_pcre_s
-#> 1     175.3        0.002       0.010
-#> 2     876.5        0.010       0.049
-#> 3    4382.3        0.061       0.243
-#> 4   17529.3        0.228       0.996
+#> 1     175.3        0.002       0.009
+#> 2     876.5        0.008       0.042
+#> 3    4382.3        0.052       0.217
+#> 4   17529.3        0.182       0.873
 ```
 
 ## Benchmark 3 — compile cost is amortizable
@@ -217,7 +217,7 @@ data.frame(
 )
 #>        step seconds
 #> 1   compile   0.027
-#> 2 save+load   0.000
+#> 2 save+load   0.001
 #> 3 scan once   0.002
 ```
 
@@ -262,7 +262,7 @@ data.frame(
   seconds = round(c(cb_time, df_time), 4)
 )
 #>                        mode seconds
-#> 1    callback (counts only)   0.211
+#> 1    callback (counts only)   0.182
 #> 2 data frame (collects all)   0.002
 ```
 

@@ -40,7 +40,8 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.0.0.9000" id="vectorscan-0009000">vectorscan 0.0.0.9000<a class="anchor" aria-label="anchor" href="#vectorscan-0009000"></a></h2>
-<ul><li>Installing on an architecture Vectorscan does not support (Wasm, 32-bit x86 or ARM, big-endian POWER, Windows on ARM) now fails at configure with a message naming the architecture, instead of building a package whose every scan errors. <code>VECTORSCAN_ALLOW_STUBS=true</code> still builds the stubs, for wrapper development.</li>
+<ul><li>The bundled Vectorscan is updated to 5.4.14, built against Boost from <code>BH (&gt;= 1.93.0-1)</code>. With libc++ 22 or later and an older Boost, a negated class such as <code>[^A-Za-z]</code> under <code>HS_FLAG_UTF8</code> matched letters (VectorCamp/vectorscan#420). The fat-runtime build-script fix the package carried is now upstream; the vermicelli tail over-read fix is still a local patch (VectorCamp/vectorscan#451).</li>
+<li>Installing on an architecture Vectorscan does not support (Wasm, 32-bit x86 or ARM, big-endian POWER, Windows on ARM) now fails at configure with a message naming the architecture, instead of building a package whose every scan errors. <code>VECTORSCAN_ALLOW_STUBS=true</code> still builds the stubs, for wrapper development.</li>
 <li>The bundled Vectorscan and PCRE2 builds take their parallelism from the <code>-jN</code> in <code>MAKEFLAGS</code>, as R’s own make does, default 2. <code>VECTORSCAN_BUILD_JOBS</code> still overrides it, and must be a positive integer.</li>
 <li>In a stub build, every native call fails with the class <code>vectorscan_error_unavailable</code>.</li>
 <li>An error raised inside a match callback now reaches the caller unchanged, with its own class and message; it used to become a generic “R callback failed” error.</li>
