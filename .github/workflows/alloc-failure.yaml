@@ -1,0 +1,50 @@
+# Allocation-failure injection over tools/alloc-exercise.R, via r-actions
+# (#29). The interposer fails one allocation per run, R's and the package's
+# alike, from the floor `--baseline` measures, and the job fails if a run
+# dies or errors with anything but an out-of-memory error. The exercise
+# checks after each step that the database still scans right, which is
+# what catches a scratch left in use by an error that unwound through
+# Vectorscan.
+#
+# It restarts R once per allocation, so it runs weekly and on dispatch, and
+# on a pull request only when the C, the exercise or this file changes.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "src/*.c"
+      - "src/*.h"
+      - "tools/alloc-exercise.R"
+      - ".github/workflows/alloc-failure.yaml"
+  schedule:
+    - cron: "57 4 * * 6"
+  workflow_dispatch:
+
+name: alloc-failure
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  alloc-failure:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:alloc-failure'))
+    uses: pedrobtz/r-actions/.github/workflows/alloc-failure.yml@v1
+    with:
+      # R_ENABLE_JIT=0 keeps the byte compiler's own allocations, and its
+      # regex calls, out of the sweep (r-actions README).
+      baseline-run: R_ENABLE_JIT=0 Rscript tools/alloc-exercise.R --baseline
+      run: R_ENABLE_JIT=0 Rscript tools/alloc-exercise.R
+      expect-pattern: "cannot allocate|could not allocate|memory exhausted|Out of memory|memory allocation failed|Unable to allocate memory"
+      # The package's own out-of-memory errors: the match buffers, and
+      # Vectorscan's HS_NOMEM raised as vectorscan_error_nomem.
+      target-pattern: "Out of memory while collecting Vectorscan matches|memory allocation failed \\(error -2\\)"
+      ignore-crash-pattern: "^ 1: (grepl?|sub|gsub|strsplit|gzfile)\\("
+      max-allocations: 1500

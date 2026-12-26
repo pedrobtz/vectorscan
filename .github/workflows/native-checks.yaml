@@ -99,6 +99,23 @@ jobs:
       exclude-objects: link.o
       fail-on-findings: true
 
+  # GCC's -fanalyzer over the package's own C (#28): leaks, double frees
+  # and use after free on error paths, the paths where an R error skips C
+  # cleanup. The vendored trees are built by cmake, not with R's CFLAGS,
+  # so the flags never reach them; `exclude` keeps any finding in them out
+  # of the count all the same.
+  analyzers:
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'full-ci')
+      || !(contains(github.event.pull_request.labels.*.name, 'ci:docs')
+        || contains(github.event.pull_request.labels.*.name, 'ci:minimal')
+        || contains(github.event.pull_request.labels.*.name, 'skip-ci:analyzers'))
+    uses: pedrobtz/r-actions/.github/workflows/analyzers.yml@v1
+    with:
+      exclude: |
+        src/vendor
+
   # CRAN's rcnst, rlibro and vnu checks -- the "Additional issues" nothing
   # above reproduces. Full runs only: `quick`, which skips all three, on
   # pull requests; full on every other event.
