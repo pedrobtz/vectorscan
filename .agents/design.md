@@ -362,7 +362,10 @@ class-less call was an argument error, so the subclass is not the default;
 - `configure` (and `configure.win`) build the bundled Vectorscan into a
   private static `libhs` with cmake and write `src/Makevars`. On x86-64
   Linux it builds the fat runtime (one build per microarchitecture, chosen
-  at run time); elsewhere a single baseline build.
+  at run time); elsewhere a single baseline build. Both scripts pass
+  `-DCCACHE_FOUND=OFF`, so the vendored CMakeLists.txt does not wrap the
+  build in a ccache R does not use (2026-12-26, #121: its cache is in the
+  home directory).
 - The Vectorscan tree in `src/vendor/vectorscan` is never edited by hand:
   `tools/vendor/fetch` rebuilds it from the pinned release archive and the
   patches in `tools/patches/vectorscan/`, and `tools/vendor/verify` checks
