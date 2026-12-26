@@ -123,10 +123,10 @@ results <- do.call(rbind, lapply(n_extra_grid, function(n_extra) {
 
 results
 #>   n_patterns vectorscan base_pcre base_tre
-#> 1          7      0.001     0.006    0.013
-#> 2         32      0.001     0.007    0.042
-#> 3        107      0.001     0.007    0.128
-#> 4        507      0.001     0.009    0.579
+#> 1          7      0.002     0.007    0.018
+#> 2         32      0.002     0.007    0.049
+#> 3        107      0.001     0.007    0.144
+#> 4        507      0.001     0.010    0.650
 ```
 
 Compute throughput in MB/s so the columns are easy to read.
@@ -142,10 +142,10 @@ throughput <- data.frame(
 )
 throughput
 #>   n_patterns vectorscan_mb_s base_pcre_mb_s base_tre_mb_s
-#> 1          7           171.7           28.6          13.2
-#> 2         32           171.7           24.5           4.1
-#> 3        107           171.7           24.5           1.3
-#> 4        507           171.7           19.1           0.3
+#> 1          7            85.8           24.5           9.5
+#> 2         32            85.8           24.5           3.5
+#> 3        107           171.7           24.5           1.2
+#> 4        507           171.7           17.2           0.3
 ```
 
 You should see Vectorscan stay roughly flat as rules grow, while the
@@ -182,9 +182,9 @@ size_results <- do.call(rbind, lapply(sizes, function(mult) {
 size_results
 #>   corpus_kb vectorscan_s base_pcre_s
 #> 1     175.3        0.002       0.007
-#> 2     876.5        0.005       0.031
-#> 3    4382.3        0.035       0.154
-#> 4   17529.3        0.133       0.619
+#> 2     876.5        0.005       0.034
+#> 3    4382.3        0.037       0.182
+#> 4   17529.3        0.140       0.734
 ```
 
 ## Benchmark 3 — compile cost is amortizable
@@ -216,8 +216,8 @@ data.frame(
   seconds = round(c(compile_time, load_time, scan_time), 4)
 )
 #>        step seconds
-#> 1   compile   0.019
-#> 2 save+load   0.000
+#> 1   compile   0.020
+#> 2 save+load   0.001
 #> 3 scan once   0.001
 ```
 
@@ -262,7 +262,7 @@ data.frame(
   seconds = round(c(cb_time, df_time), 4)
 )
 #>                        mode seconds
-#> 1    callback (counts only)   0.126
+#> 1    callback (counts only)   0.121
 #> 2 data frame (collects all)   0.001
 ```
 
