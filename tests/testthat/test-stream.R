@@ -281,6 +281,24 @@ test_that("a close that fails leaves the stream open (#76)", {
   expect_identical(nrow(hs_stream_close(s1)), 0L)
 })
 
+test_that("hs_stream_close() gives end-of-stream matches to a callback (#99)", {
+  skip_if_not(hs_available())
+
+  db <- hs_compile(hs_database(HS_MODE_STREAM), "x$")
+  stream <- hs_stream_open(db)
+  hs_stream_scan(stream, "x")
+  seen <- numeric()
+  count <- expect_invisible(
+    hs_stream_close(stream, callback = function(id, from, to, flags, context) {
+      seen <<- c(seen, to)
+      FALSE
+    })
+  )
+  expect_identical(count, 1L)
+  expect_identical(seen, 1)
+  expect_output(print(stream), "closed")
+})
+
 test_that("print() reports a stream restored by readRDS() as invalid (#106)", {
   skip_if_not(hs_available())
 

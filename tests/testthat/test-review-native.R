@@ -1,4 +1,6 @@
-# Classed errors from the C layer (#80).
+# Classed errors from the C layer (#80) and the branches of it R can reach
+# that no other test does (#99). The branches R cannot reach are listed, with
+# the reason for each, in .agents/assurance.md.
 
 test_that("a PCRE2 compile error is a vectorscan_error_compile (#80)", {
   skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
@@ -72,4 +74,26 @@ test_that("match buffers that cannot grow raise vectorscan_error_nomem (#80)", {
     class = "vectorscan_error_scan_terminated"
   )
   expect_identical(nrow(hs_stream_close(stream)), 0L)
+})
+
+test_that("the verbs skip NA elements (#99)", {
+  skip_if_not(hs_available())
+
+  # CHAR(NA_STRING) is "NA", which "N" would match.
+  expect_identical(hs_match("N", c("NA", NA))$input, 1L)
+  expect_identical(hs_count("N", c("NA", NA)), c(1L, NA))
+  expect_identical(hs_detect("N", c(NA, "NA")), c(NA, TRUE))
+})
+
+test_that("an unknown PCRE2 error code has a message (#99)", {
+  skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
+
+  expect_identical(
+    .Call(vectorscan:::vctrsn_pcre2_error_message, 1000000L),
+    "unknown PCRE2 error"
+  )
+  expect_match(
+    .Call(vectorscan:::vctrsn_pcre2_error_message, -47L),
+    "match limit"
+  )
 })

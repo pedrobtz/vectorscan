@@ -271,3 +271,19 @@ test_that("an unhandled interrupt from a callback returns to the top level (#80)
   )
   expect_identical(nrow(hs_scan(db, "aa")), 2L)
 })
+
+test_that("a verb called from a callback on the same database is refused (#99)", {
+  skip_if_not(hs_available())
+
+  db <- hs_compile("a")
+  for (verb in list(hs_detect, hs_count, hs_match, hs_extract)) {
+    expect_error(
+      hs_scan(db, "aa", callback = function(...) {
+        verb(db, "a")
+        FALSE
+      }),
+      class = "vectorscan_error_scratch_in_use"
+    )
+    expect_identical(hs_count(db, "aaa"), 3L)
+  }
+})
