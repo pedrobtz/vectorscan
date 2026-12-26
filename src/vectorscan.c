@@ -2,7 +2,6 @@
 #include <R_ext/Memory.h>
 #include <R_ext/Utils.h>
 #include <Rinternals.h>
-#include <Rversion.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,9 +91,10 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
 
 #include <hs/hs.h>
 
+/* The stream borrows no scratch: scans and close are given the scratch of
+   the database snapshot the stream's external pointer protects (#26). */
 typedef struct {
   hs_stream_t *stream;
-  hs_scratch_t *scratch;
   int closed;
 } vctrsn_stream_t;
 
@@ -130,13 +130,27 @@ static void scratch_finalizer(SEXP xptr) {
 static void stream_finalizer(SEXP xptr) {
   vctrsn_stream_t *stream = (vctrsn_stream_t *)R_ExternalPtrAddr(xptr);
   if (stream != NULL) {
-    if (!stream->closed && stream->stream != NULL && stream->scratch != NULL) {
-      hs_close_stream(stream->stream, stream->scratch, NULL, NULL);
+    /* Without a match callback hs_close_stream() only frees the stream: it
+       reads neither the scratch nor the database, so the order in which the
+       GC finalizes them does not matter. */
+    if (!stream->closed && stream->stream != NULL) {
+      hs_close_stream(stream->stream, NULL, NULL, NULL);
     }
     stream->closed = 1;
     R_Free(stream);
     R_ClearExternalPtr(xptr);
   }
+}
+
+/* Raised by stop_invalid_handle() (R/errors.R), so that the error carries
+   the class vectorscan_error_invalid_handle. It does not return. */
+static void stop_invalid_handle(const char *what) {
+  SEXP text = PROTECT(Rf_mkString(what));
+  SEXP call = PROTECT(Rf_lang2(Rf_install("stop_invalid_handle"), text));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(4);
 }
 
 static hs_database_t *database_addr(SEXP xptr) {
@@ -146,7 +160,7 @@ static hs_database_t *database_addr(SEXP xptr) {
 
   hs_database_t *database = (hs_database_t *)R_ExternalPtrAddr(xptr);
   if (database == NULL) {
-    Rf_error("Database pointer is no longer valid.");
+    stop_invalid_handle("Database");
   }
 
   return database;
@@ -159,7 +173,7 @@ static hs_scratch_t *scratch_addr(SEXP xptr) {
 
   hs_scratch_t *scratch = (hs_scratch_t *)R_ExternalPtrAddr(xptr);
   if (scratch == NULL) {
-    Rf_error("Scratch pointer is no longer valid.");
+    stop_invalid_handle("Scratch");
   }
 
   return scratch;
@@ -172,7 +186,7 @@ static vctrsn_stream_t *stream_addr(SEXP xptr) {
 
   vctrsn_stream_t *stream = (vctrsn_stream_t *)R_ExternalPtrAddr(xptr);
   if (stream == NULL || stream->closed || stream->stream == NULL) {
-    Rf_error("Stream pointer is no longer valid.");
+    stop_invalid_handle("Stream");
   }
 
   return stream;
@@ -540,17 +554,8 @@ SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
     stop_hs_error(hs_err, "stream open");
   }
 
-  /* Rf_findVarInFrame left the API in R 4.5; R_getVarEx replaces it. A
-     missing binding yields R_NilValue, which scratch_addr() rejects. */
-#if R_VERSION >= R_Version(4, 5, 0)
-  SEXP scratch =
-      R_getVarEx(Rf_install("scratch"), database_env, FALSE, R_NilValue);
-#else
-  SEXP scratch = Rf_findVarInFrame(database_env, Rf_install("scratch"));
-#endif
   vctrsn_stream_t *wrapper = R_Calloc(1, vctrsn_stream_t);
   wrapper->stream = stream;
-  wrapper->scratch = scratch_addr(scratch);
   wrapper->closed = 0;
 
   SEXP xptr = PROTECT(R_MakeExternalPtr(wrapper, R_NilValue, database_env));

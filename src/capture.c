@@ -49,13 +49,24 @@ static void pcre2_code_finalizer(SEXP xptr) {
   }
 }
 
+/* Raised by stop_invalid_handle() (R/errors.R), so that the error carries
+   the class vectorscan_error_invalid_handle. It does not return. */
+static void stop_invalid_handle(const char *what) {
+  SEXP text = PROTECT(Rf_mkString(what));
+  SEXP call = PROTECT(Rf_lang2(Rf_install("stop_invalid_handle"), text));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(4);
+}
+
 static pcre2_code *pcre2_code_addr(SEXP xptr) {
   if (TYPEOF(xptr) != EXTPTRSXP) {
     Rf_error("Internal error: PCRE2 pattern pointer is invalid.");
   }
   pcre2_code *code = (pcre2_code *)R_ExternalPtrAddr(xptr);
   if (code == NULL) {
-    Rf_error("PCRE2 pattern pointer is no longer valid.");
+    stop_invalid_handle("PCRE2 pattern");
   }
   return code;
 }
