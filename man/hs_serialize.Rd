@@ -10,16 +10,24 @@ hs_serialize(database)
 \item{database}{A compiled \code{hs_database}.}
 }
 \value{
-A raw vector containing the serialized database.
+A raw vector containing the serialized database, with the
+attributes \code{hs_pattern_ids}, \code{hs_pattern_flags} and \code{hs_mode}.
 }
 \description{
 The bytes are exactly what Vectorscan's \code{hs_serialize_database()}
 produces, so they can be deserialized by any compatible Vectorscan or
-Hyperscan build. The pattern ids and flags, which Vectorscan does not
-store, are attached as the attributes \code{hs_pattern_ids} and
-\code{hs_pattern_flags}; \code{\link[=hs_deserialize]{hs_deserialize()}} uses them to report \code{from = NA} for
-patterns compiled without \link{HS_FLAG_SOM_LEFTMOST}, as the original database
-does.
+Hyperscan build. What Vectorscan does not store is attached as
+attributes: the pattern ids and flags as \code{hs_pattern_ids} and
+\code{hs_pattern_flags}, which \code{\link[=hs_deserialize]{hs_deserialize()}} uses to report \code{from = NA}
+for patterns compiled without \link{HS_FLAG_SOM_LEFTMOST}, as the original
+database does, and the compile mode as \code{hs_mode}, which keeps a
+stream-mode database's start-of-match horizon. The expressions and
+pattern names are not kept.
+}
+\details{
+Because of the attributes, \code{\link[=writeBin]{writeBin()}} refuses the result: write
+\code{as.vector(bytes)}, which drops them, or use \code{\link[=hs_save]{hs_save()}}, which keeps
+them.
 }
 \examples{
 if (hs_available()) {
