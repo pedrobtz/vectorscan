@@ -251,6 +251,21 @@ local({
       nrow(want)
     )
   )
+  # Empty raw inputs reach Vectorscan from a static buffer, not R's pointer
+  # for empty vectors, which its prefetch arithmetic wraps around (#124):
+  # UBSan reports that here, on the block scan above and on these.
+  check(
+    "block scan of an empty string",
+    identical(hs_scan(bdb, ""), want)
+  )
+  check(
+    "vectored empty raw blocks",
+    identical(hs_scan_vector(zdb, list(raw(), raw())), want)
+  )
+  sdb <- hs_compile(hs_database(HS_MODE_STREAM), pats, flags = flags)
+  st <- hs_stream_open(sdb)
+  check("stream empty chunk", is.data.frame(hs_stream_scan(st, raw())))
+  check("stream close after an empty chunk", is.data.frame(hs_stream_close(st)))
 })
 
 # SOM in stream mode needs a SOM horizon mode, which the package does not

@@ -110,6 +110,10 @@ developed.
   `hs_capture_compile()`'s return; `?hs_compile`, `?hs_database` and
   `?hs_ext` document the `ext` column, recycling, SOM horizons and
   `hs_ext()`'s return (#108).
+- Scanning an empty raw vector (`hs_scan(db, raw())`, an empty block or
+  stream chunk) no longer hands Vectorscan R's placeholder pointer for
+  empty vectors, on which its prefetch arithmetic wrapped around: undefined
+  behaviour that UBSan reports (#124).
 - The bundled Vectorscan build no longer wraps itself in a `ccache` it
   finds on `PATH`, which wrote its cache in the home directory (#121).
 - Argument errors have the class `vectorscan_error_argument`, with

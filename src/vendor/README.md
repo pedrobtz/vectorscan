@@ -43,6 +43,15 @@ about each until a release fixes it. Re-check them when updating the tree.
   (our #66): the static fat runtime is built without `-fPIC`. `configure`
   passes it in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`.
 
+Found here and not reported upstream:
+
+- (our #124) `prefetch_data()` in `src/runtime.c` computes
+  `data + length - 24` for every block scan and stream write, which is
+  undefined behaviour when the data pointer is within 24 bytes of address
+  zero. R gives every empty vector the data pointer 1, so `src/vectorscan.c`
+  (`scan_bytes()`) passes an empty input as a pointer into a static buffer
+  instead.
+
 ## Checking and updating
 
 `tools/vendor/verify` checks the tree against all of that offline, and the

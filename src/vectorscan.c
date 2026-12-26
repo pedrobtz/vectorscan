@@ -176,6 +176,17 @@ static void stop_invalid_handle(const char *what) {
   UNPROTECT(4);
 }
 
+/* The bytes of a raw vector, as Vectorscan is given them. R gives an empty
+   vector the data pointer 1, and Vectorscan's prefetch_data() computes
+   data + length - 24 for every block and stream write, which wraps around
+   from there (undefined behaviour, reported by UBSan; #124). An empty input
+   is passed as a pointer 24 bytes into a static buffer instead, so that the
+   arithmetic stays inside it. Nothing is read: the length is 0. */
+static const char *scan_bytes(SEXP raw) {
+  static const char empty_input[32];
+  return XLENGTH(raw) > 0 ? (const char *)RAW(raw) : empty_input + 24;
+}
+
 static hs_database_t *database_addr(SEXP xptr) {
   if (TYPEOF(xptr) != EXTPTRSXP) {
     Rf_error("Internal error: database pointer is invalid.");
@@ -612,7 +623,7 @@ SEXP vctrsn_hs_scan(SEXP database_xptr,
   SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err =
-      hs_scan(database, (const char *)RAW(data), (unsigned int)XLENGTH(data),
+      hs_scan(database, scan_bytes(data), (unsigned int)XLENGTH(data),
               0, scratch, match_handler, &ctx);
 
   SEXP out = finish_scan(hs_err, &ctx, owner, "block scan");
@@ -636,7 +647,7 @@ SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
   unsigned int *lengths = (unsigned int *)R_alloc(slots, sizeof(unsigned int));
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP block = VECTOR_ELT(data, i);
-    blocks[i] = (const char *)RAW(block);
+    blocks[i] = scan_bytes(block);
     lengths[i] = (unsigned int)XLENGTH(block);
   }
 
@@ -691,7 +702,7 @@ SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
   SEXP owner = PROTECT(scan_begin(&ctx, callback));
 
   hs_error_t hs_err = hs_scan_stream(
-      stream->stream, (const char *)RAW(data), (unsigned int)XLENGTH(data), 0,
+      stream->stream, scan_bytes(data), (unsigned int)XLENGTH(data), 0,
       scratch, match_handler, &ctx);
   if (hs_err == HS_SCAN_TERMINATED) {
     stream->stopped = 1;
