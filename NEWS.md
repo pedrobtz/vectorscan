@@ -3,6 +3,117 @@
 First release. The entries below record the changes made while it was
 developed.
 
+- `hs_capture()` no longer puts PCRE2's internal data in place of captured
+  text when the interpreter runs over many elements: with `jit = FALSE`,
+  with a `(*NO_JIT)` pattern, or for elements retried after JIT's stack
+  limit (#72).
+- A stream whose scan was stopped, whether by a callback returning `TRUE`,
+  an error, an interrupt, or matches that could not be kept, now refuses
+  later scans with `vectorscan_error_scan_terminated`. `hs_stream_close()`
+  frees it and returns no matches, and `print()` shows it as stopped (#73).
+- `hs_match()`, `hs_extract()` and `per_pattern = TRUE` refuse a database
+  or rules in which patterns share an id, with an error of class
+  `vectorscan_error_duplicate_ids` naming the ids: Vectorscan reports only
+  the id, so the result could not say which pattern matched. `hs_compile()`
+  still allows shared ids, and `ids` recycles from length 1 (#74).
+- A rule set in `hs_capture()` routes through Vectorscan's prefilter only
+  the formats Vectorscan reads as PCRE2 does (ASCII, no `\p`/`\P`, no
+  `(*UCP)`, no code point escape, no `{,n}` or spaces inside braces); the
+  others are tried on every element, so the prefilter no longer hides
+  matches (#75).
+- A failed `hs_stream_close()`, such as one called from a callback on the
+  same database (`vectorscan_error_scratch_in_use`), now leaves the stream
+  open. A later close frees it and reports its end-of-stream matches (#76).
+- `context` in `hs_scan()`, `hs_scan_vector()`, `hs_stream_scan()` and
+  `hs_stream_close()` now reaches the callback as the value given. A
+  symbol or a call is no longer evaluated (#77).
+- Integer arguments (`ids`, `flags`, `mode`, `match_limit`, `depth_limit`)
+  outside R's integer range are refused with `vectorscan_error_argument`
+  instead of becoming `NA` (#78).
+- In a rule set, groups of one format that share a name (`(?J)`) fill one
+  column from the group that took part, and an unnamed group no longer
+  shares a column with a group its format names `V<k>` (it becomes
+  `V<k>.1`) (#79).
+- Errors from the C layer now have classes. A pattern PCRE2 rejects raises
+  `vectorscan_error_compile`, with fields `offset` and `reason`. A build
+  without PCRE2 raises `vectorscan_error_unavailable`. Running out of
+  memory while collecting matches raises `vectorscan_error_nomem`. An
+  interrupt or a restart that leaves a callback is signalled as
+  `vectorscan_interrupt`, which inherits from `interrupt`, instead of as a
+  generic error (#80).
+- `hs_save()`, `hs_load()` and `hs_read_patterns()` raise
+  `vectorscan_error_file`, with the path, when a file cannot be read or
+  written; a `"bytes"` capture pattern is refused with
+  `vectorscan_error_argument`; a pattern file with a line that is not valid
+  UTF-8 or an out-of-range `{ext}` value raises
+  `vectorscan_error_pattern_file` with the line number (field `line`).
+  `?vectorscan-errors` lists every class (#80).
+- In a locale that cannot translate a native string (the C locale, say),
+  the verbs, `hs_capture()` and the low-level scans scan it as its bytes,
+  as a `"bytes"` string, instead of scanning `<xx>` escapes; offsets are
+  the input's bytes again and invalid UTF-8 meets the UTF-8 check (#82).
+- A pattern that turns UTF-8 on with a leading `(*UTF8)` or `(*UTF)` is
+  checked for invalid UTF-8 input as one compiled with `HS_FLAG_UTF8` is
+  (#83).
+- Only a single `TRUE` returned by a callback stops a scan. `1`, `"TRUE"`,
+  `c(TRUE, FALSE)` and every other value let it continue (#84).
+- A rule set stops at the first format that matches or hits a limit: an
+  element that hits `match_limit` or `depth_limit` gets an `NA` row and
+  counts toward the warning, instead of being passed on to later formats
+  (#85).
+- A rules data frame's `name` column gives the same labels in every
+  session (whole numbers written out in full, factors as their labels;
+  other types refused), and a factor `flags` column is read as its labels
+  (#86).
+- `per_pattern = TRUE` on a database whose pattern ids are unknown is
+  refused with `vectorscan_error_unknown_ids`, which says how to keep them
+  (#87).
+- Given patterns, `hs_match()` and `hs_extract()` add
+  `HS_FLAG_SOM_LEFTMOST` only to rules Vectorscan can give it (not with
+  `HS_FLAG_SINGLEMATCH`, `HS_FLAG_PREFILTER`, `HS_FLAG_QUIET`,
+  `HS_FLAG_COMBINATION`, nor a combination's sub-expressions); those report
+  `from` and `match` `NA` instead of failing to compile (#88).
+- `hs_serialize()` attaches the mode as `hs_mode`, and `hs_save()` writes it
+  (file format version 2; version 1 files still load), so a stream
+  database keeps its start-of-match horizon; `?hs_save` says that ids,
+  flags and mode are kept and names and expressions are not (#89).
+- A matched string from `hs_match()` or `hs_extract()` is marked UTF-8 only
+  when it is valid UTF-8, otherwise `"bytes"` (#90).
+- `hs_scan_vector()` on zero blocks (`character()`, `list()`) now scans
+  them as empty input instead of failing (#91).
+- `som`, `per_pattern`, `jit` and `literal` must be `TRUE` or `FALSE` (#92).
+- `hs_read_patterns()` reads the file as UTF-8 and drops a leading
+  byte-order mark in any locale (#93).
+- The `hs_capture()` examples and the Get started vignette's capture
+  chunk run only in a build with PCRE2, so `R CMD check` of a build
+  without it (`VECTORSCAN_PCRE2=none`) passes (#94).
+- `?hs_scan_vector`, `?hs_stream_scan` and `?hs_stream_close` have a
+  "Repeated matches" section. Vectorscan can report a match of block
+  mode's again in vectored mode, by the next stream scan, or at close,
+  when the pattern can also end there through `$`, `\z`, `\Z`, `\b` or
+  `\B` (upstream VectorCamp/vectorscan#452). The package passes the copies
+  on as Vectorscan reports them, to callbacks too, and the sections give a
+  recipe for block mode's rows (#60).
+- Warnings and messages raised by a callback are signalled again, in
+  order, after the scan. `suppressWarnings()`, `withCallingHandlers()` and
+  similar wrappers around the scan now see them; before, the caller's
+  handlers missed them (#103).
+- `?hs_capture` says what `match_limit` and `depth_limit` bound, and that
+  they do not bound PCRE2's memory (#104).
+- The verbs refuse a character vector longer than `.Machine$integer.max`
+  elements with `vectorscan_error_input_length` (#105).
+- `print()` reports a stream, a `hs_capture_pattern` or a
+  `hs_capture_rules` restored by `readRDS()` as invalid instead of as open
+  or usable (#106).
+- `?hs_capture` says that one pattern without groups gives a 0 x 0 data
+  frame, as `utils::strcapture()` does (#107), and documents
+  `hs_capture_compile()`'s return; `?hs_compile`, `?hs_database` and
+  `?hs_ext` document the `ext` column, recycling, SOM horizons and
+  `hs_ext()`'s return (#108).
+- Argument errors have the class `vectorscan_error_argument`, with
+  `vectorscan_error_mode`, `_platform`, `_flags`, `_duplicate_ids` and
+  `_unknown_ids` in front of it where they apply (#109).
+
 - Invalid UTF-8 matched as UTF-8 is now an error of class
   `vectorscan_error_invalid_utf8`, raised before anything is scanned, with
   the fields `index` (every invalid element) and `byte` (the first bad

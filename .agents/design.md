@@ -78,8 +78,22 @@ point, with R-shaped inputs and outputs:
 Every scan entry point has the same dual return contract: a match data frame
 (`id`, `from`, `to`, `flags`) when `callback = NULL`, or the number of
 callback invocations, invisibly, when a callback is given. A callback is
-called as `callback(id, from, to, flags, context)` and returns `TRUE` to stop
-the scan.
+called as `callback(id, from, to, flags, context)` and returns a single
+`TRUE` to stop the scan; any other value continues it (2026-12-26, #84:
+`Rf_asLogical()` let `1`, `"T"` and `c(TRUE, FALSE)` stop it). `context`
+reaches the callback as a value and is never evaluated: the R wrapper holds
+it, and the C call carries only the four scalars (2026-12-26, #77: a symbol
+or call context was evaluated in the global environment). `hs_scan_vector()`
+on zero blocks scans them as empty input (2026-12-26, #91: `R_alloc(0)` gave
+the NULL array that Vectorscan refuses).
+
+Vectored and stream scans pass on every match Vectorscan reports, including
+the repeats of upstream #452 (a match ending at a block or chunk end, or one
+byte before a final newline, that the pattern can also reach through `$`,
+`\z`, `\Z`, `\b` or `\B`); the package does not de-duplicate, because block
+mode itself repeats an (id, to) for patterns that share an id, a SOM copy
+with block mode's start can arrive second, and a callback already called
+cannot be undone. The help pages give a recipe (2026-12-26, #60).
 
 ### 3.2 Vectorised verbs
 
@@ -88,10 +102,16 @@ character vector in one call, in C, reusing one scratch space
 (`vctrsn_hs_scan_many`). They take a compiled block-mode database or the
 patterns themselves. Given patterns, `hs_match()` and `hs_extract()` compile
 with `HS_FLAG_SOM_LEFTMOST`, so that start offsets, and so the matched text,
-are known; `som = FALSE` opts out. `hs_detect()` stops each element at its
-first match. `NA` elements give `NA` results. Under `HS_FLAG_UTF8` an
-invalid UTF-8 element fails the call before anything is scanned
-([D8](#12-decisions)).
+are known; `som = FALSE` opts out. SOM is added only to rules Vectorscan can
+give it: not with SINGLEMATCH, PREFILTER, QUIET or COMBINATION, nor to the
+ids a combination's expression names (Vectorscan: "Have SOM flag in
+sub-expression") (2026-12-26, #88: the verbs' default must not make valid
+rules fail to compile). `hs_detect()` stops each element at its first match.
+`NA` elements give `NA` results. Under `HS_FLAG_UTF8` an invalid UTF-8
+element fails the call before anything is scanned ([D8](#12-decisions)). The
+verbs take at most `.Machine$integer.max` elements
+(`vectorscan_error_input_length`) (2026-12-26, #105: the C layer tags
+matches with an int index; refusing is cheaper than carrying `R_xlen_t`).
 
 Patterns can be a character vector, optionally named, or a rules data frame
 (`pattern`, `id`, `flags`, `name`, `ext`), the form real rule sets arrive
@@ -99,6 +119,16 @@ in. `hs_read_patterns()` reads Hyperscan's own pattern files
 (`id:/regex/flags{ext}`, as used by `hsbench` and `hscollider`) into such a
 data frame. `hs_compile(literal = TRUE)` uses Vectorscan's literal compiler,
 so `"a.b"` matches only `"a.b"`.
+
+Patterns may share an id at `hs_compile()`, as in Vectorscan, and `ids`
+recycles from length 1. The verbs that report which pattern matched
+(`hs_match()`, `hs_extract()`, `per_pattern = TRUE`) refuse such a database
+or rules with `vectorscan_error_duplicate_ids` (field `ids`); `hs_detect()`
+and `hs_count()` without `per_pattern` answer as with distinct ids
+(2026-12-26, #74: Vectorscan reports only the id, so nothing can tell two
+such patterns apart). `per_pattern = TRUE` needs the database's pattern ids;
+unknown ids are `vectorscan_error_unknown_ids` (2026-12-26, #87: the columns
+would otherwise be the ids that happened to match).
 
 ### 3.3 Capture groups
 
@@ -117,6 +147,27 @@ in the interpreter. Invalid UTF-8 fails the call, on both paths, before
 anything is matched ([D8](#12-decisions)); until Stage 4b it gave an `NA`
 row and the warning. Measurements and the backend decision:
 [capture-groups.md](capture-groups.md).
+
+A rule set routes through the prefilter only formats that are ASCII and use
+no `\p`/`\P`, no `(*UCP)`, no code point escape (`\x{`, `\o{`, `\N{`) and no
+brace outside `{n}`, `{n,}`, `{n,m}` (`prefilter_safe()`); the others run
+PCRE2 on every remaining element (2026-12-26, #75: Vectorscan's parser and
+Unicode tables, older than Unicode 9, are not PCRE2's, so its prefilter is a
+superset only of its own reading; PCRE2 compiles without PCRE2_UCP, so
+`(*UCP)` is the only way a format turns UCP on). Each element stops at the
+first format that matches it or hits a limit on it; a limit hit is an `NA`
+row (pattern `NA`) and counts toward the one warning (2026-12-26, #85: after
+a limit hit, whether that format matches is unknown, so a later format is
+not "the first that matches"). A format the prefilter rules out for an
+element is not run, so it cannot hit a limit there.
+
+Within one rule-set format, groups that share a name fill one column from
+the first that took part (PCRE2's rule for duplicate names); an unnamed
+group whose `V<k>` the format gives to a named group becomes `V<k>.1`
+(`make.unique()`) (2026-12-26, #79: no capture may be overwritten by a group
+that did not take part). One pattern without groups gives a 0 x 0 data
+frame, as `utils::strcapture()` does; a rule set gives `length(x)` rows
+(2026-12-26, #107: parity with `strcapture()` is the contract).
 
 ## 4. Objects and their lifetimes
 
@@ -138,7 +189,17 @@ row and the warning. Measurements and the backend decision:
   the snapshot needs no state to track, where refusing to recompile a
   handle with open streams would). The stream holds no raw scratch
   pointer; its finalizer closes it without a callback, which reads neither
-  the scratch nor the database.
+  the scratch nor the database. A scan that Vectorscan terminated stops the
+  stream. A callback returning `TRUE`, raising an error or being interrupted
+  terminates it, and so do matches that cannot be kept. A later scan then
+  raises `vectorscan_error_scan_terminated`, a close frees the stream
+  without reporting matches, and `print()` shows it as stopped. A stream is
+  marked closed only when `hs_close_stream()` succeeded, so a refused close
+  leaves it open. The state (open, stopped, closed) lives in the C struct,
+  and R reads it with `vctrsn_hs_stream_state()`, so a copy restored by
+  `readRDS()` reads as invalid (2026-12-26, #73, #76, #106: Vectorscan
+  reports nothing more on a terminated stream, and the R-side `closed` flag
+  went stale when a close failed and on `readRDS()`).
 - **A scan** (`hs_scan()`, `hs_scan_vector()`) uses the same snapshot, so
   a callback that recompiles the handle does not change the scan it is
   called from (2026-12-26, found with #26).
@@ -166,6 +227,15 @@ Raw vectors are scanned as they are, embedded NULs included. Vectorscan reports
 every end position at which a pattern matches, so `a+` matches three times
 in `"aaa"`; `HS_FLAG_SINGLEMATCH` reports each pattern once.
 
+A native string that the session's locale cannot translate to UTF-8
+(`iconv(x, "", "UTF-8")` is `NA`: any non-ASCII string in the C locale) is
+marked `"bytes"` in R before `vctrsn_prepare_subjects()` and scanned as its
+bytes, meeting [D8](#12-decisions) as bytes; in a UTF-8 locale nothing
+changes (2026-12-26, #82: translating it would scan `<xx>` escapes, so
+offsets were not the input's and invalid UTF-8 passed D8). A matched slice
+is marked UTF-8 only when it is valid UTF-8, else `"bytes"`
+(2026-12-26, #90: a slice can end inside a character).
+
 Character offsets for UTF-8 input are not provided in 0.1.0
 ([§11](#11-after-010)).
 
@@ -179,17 +249,30 @@ deserialisation. In stream mode a start offset needs one of the
 Vectorscan guarantees the start within the horizon (2^16 bytes for
 `_SMALL`); past it, a start in an earlier stream write is `NA`, and how far
 past depends on the write sizes (2026-12-26,
-[#40](https://github.com/pedrobtz/vectorscan/issues/40)).
+[#40](https://github.com/pedrobtz/vectorscan/issues/40)). A start offset is
+known only when every pattern with the id has `HS_FLAG_SOM_LEFTMOST`
+(`som_known()`, R/database.R) (2026-12-26, #74: Vectorscan reports only the
+id, so nothing can tell two patterns that share one apart).
 
 ### 5.3 Callbacks and unwinding
 
-An R callback runs under `R_tryEval()` inside the C match handler, and the
-R wrapper catches its error, stops the scan and re-raises the error
-unchanged once the scan has returned. No R error longjmps through
-Vectorscan's frames: the callback, the allocations that build its call
-included, runs under `R_ToplevelExec()`, and the match handler of a scan
-without a callback grows `malloc()`ed buffers and stops the scan with a
-failure flag when one cannot grow (2026-12-26,
+An R callback runs under `R_ToplevelExec()` inside the C match handler,
+which hides the caller's handlers and restarts. The R wrapper keeps what the
+callback raises and passes it on once the scan has returned. An error stops
+the scan and is re-raised unchanged. Warnings and messages are muffled and
+signalled again, in order, so under `options(warn = 2)` a callback's warning
+becomes an error after the scan, not during it. An interrupt or a restart
+(`abort`) that leaves the callback stops the scan, and is then re-signalled
+as a `vectorscan_interrupt` condition (inheriting from `interrupt`),
+followed by the `abort` restart, as an interrupt is. An R error outside the
+wrapper, which only a failed allocation building the call can cause, takes
+the same path after R has printed it. Other conditions and restarts are not
+seen from inside the callback (2026-12-26, #80, #103: the caller could not
+catch a callback's warnings, and an interrupt became a generic error). No R
+error longjmps through Vectorscan's frames: the callback, the allocations
+that build its call included, runs under `R_ToplevelExec()`, and the match
+handler of a scan without a callback grows `malloc()`ed buffers and stops
+the scan with a failure flag when one cannot grow (2026-12-26,
 [#29](https://github.com/pedrobtz/vectorscan/issues/29): `R_Realloc()` in
 the handler could longjmp through `hs_scan()` and leave the scratch in
 use).
@@ -204,7 +287,14 @@ before the native objects exist and filled once they do; memory that
 Vectorscan hands back (`hs_database_info()`, `hs_serialize_database()`)
 is given to a `free()`-ing external pointer at once; and per-call arrays
 come from `R_alloc()`. Input translation and the UTF-8 check run before
-any of these exist.
+any of these exist. PCRE2's match data and match context use PCRE2's own
+`malloc()` and belong to an external pointer made, empty, before them.
+Nothing PCRE2 allocates comes from `R_alloc()`, and `PCRE2_ERROR_NOMEMORY`
+raises `vectorscan_error_nomem`. The PCRE2 code's external pointer is made
+before `pcre2_compile()` (2026-12-26, #72: the interpreter allocates its
+frame vector lazily inside the match data, and the per-element `vmaxset()`
+released it mid-loop; #81: the code leaked if the pointer's allocation
+failed).
 
 ## 6. Serialised formats
 
@@ -212,13 +302,22 @@ any of these exist.
   `hs_serialize_database()` bytes, readable by any compatible Vectorscan or
   Hyperscan build. The pattern ids and flags, which Vectorscan does not
   store, ride along as the attributes `hs_pattern_ids` and
-  `hs_pattern_flags`.
-- **`hs_save()`** writes a tagged file: the 8 bytes `VSCANRDB`, a 4-byte
-  little-endian format version (1), a 4-byte pattern count `n`, `n` ids and
-  `n` flags as 4-byte little-endian integers, then the Vectorscan bytes.
-  `hs_load()` reads this format and plain Vectorscan files, and checks the
-  pattern count against the file size before reading. The ids and flags
+  `hs_pattern_flags`, and the mode as `hs_mode`.
+- **`hs_save()`** writes a tagged file, format version 2: the 8 bytes
+  `VSCANRDB`, the version (2), a pattern count `n`, the mode, `n` ids and
+  `n` flags (all 4-byte little-endian), then the Vectorscan bytes.
+  `hs_load()` reads versions 1 and 2 and plain Vectorscan files, and checks
+  the pattern count against the file size before reading. The ids and flags
   carry no checksum: a damaged id or flag is read as written.
+
+A restored mode is taken from the attribute or header only when the database
+can have it (its own base mode, or for a stream database STREAM with one
+`HS_MODE_SOM_HORIZON_*`); a deserialize attribute that fails this is ignored
+(as malformed ids and flags are), and a version 2 header that fails it is
+refused with `vectorscan_error_file` (2026-12-26, #89: Vectorscan's info
+reports BLOCK, STREAM or VECTORED only, so the horizon was lost and the
+restored handle could not take SOM patterns). Names and expressions are
+still not stored.
 
 Both readers take trusted input only ([D9](#12-decisions)). Vectorscan
 validates the header, version, platform and a CRC32C of the bytes, so
@@ -237,6 +336,26 @@ compile errors are `vectorscan_error_compile` with the offending
 `vectorscan_error_invalid_handle`, scan input over 2^32 - 1 bytes
 `vectorscan_error_input_length` (D7), and invalid UTF-8 matched as UTF-8
 `vectorscan_error_invalid_utf8`, with fields `index` and `byte` (D8). See `?vectorscan-errors`.
+
+A pattern PCRE2 rejects is also `vectorscan_error_compile`, with `offset`
+(PCRE2's byte offset) beside `expression` and `reason`. A build without
+PCRE2 raises `vectorscan_error_unavailable` from `hs_capture()`. Match
+buffers or PCRE2 memory that cannot be allocated raise
+`vectorscan_error_nomem`. A scan of a stopped stream raises
+`vectorscan_error_scan_terminated`. A callback left by an interrupt or a
+restart signals `vectorscan_interrupt`, which is a condition, not an error
+(2026-12-26, #80).
+
+Argument errors carry `vectorscan_error_argument`, passed explicitly at the
+checks (`stop_argument()`), with the specific argument classes (`_mode`,
+`_platform`, `_flags`, `_duplicate_ids`, `_unknown_ids`) in front of it;
+`stop_vectorscan()` has no default class beyond `vectorscan_error`. File
+errors are `vectorscan_error_file` (field `path`), pattern-file errors
+`vectorscan_error_pattern_file` (field `line`) (2026-12-26, #109: not every
+class-less call was an argument error, so the subclass is not the default;
+`hs_load()`'s header errors are now `vectorscan_error_file`, and
+`mode_from_info()`'s, an internal invariant, is left plain
+`vectorscan_error`).
 
 ## 8. Build and native code
 
@@ -274,6 +393,15 @@ Vectorscan supports x86-64 (SSE4.2 and up), AArch64 (NEON, SVE) and POWER
 (ppc64le, VSX). CI builds x86-64 Linux and Windows and arm64 macOS; Intel
 macOS is not exercised.
 
+The full CI profile adds arm64 Linux, an `ubuntu-24.04-arm` row of
+`R-CMD-check.yaml`. `build-modes.yaml` has a `pcre2-none` job, a Windows job
+for `configure.win`'s vendored PCRE2 (full profile only), the 4 GiB straddle
+on the system job (full profile only), and the suite shuffled and under
+`LC_ALL=C` on the pcre2-vendored job. CI states what it expects with
+`VECTORSCAN_EXPECT_PCRE2` (`system`, `vendored`, `none`) and
+`VECTORSCAN_EXPECT_JIT` (`true`), which `test-pcre2.R` asserts
+(2026-12-26, #94 to #96, #101, #114).
+
 On any other target, Wasm (webR) and 32-bit platforms among them, installing
 fails at configure with a message that names the architecture, instead of
 building stubs whose every test and example would skip (D4). Stubs stay
@@ -298,18 +426,21 @@ records which tests carry them, and the gaps.
 <!-- markdownlint-disable MD013 -->
 | Boundary | Oracle |
 | --- | --- |
-| Block-mode matching | base R `grepl()` on random strings and patterns of a small alphabet, per pattern |
+| Block-mode matching | base R `grepl()` on random strings and patterns of a small alphabet, per pattern, and a naive search for every occurrence of literal patterns for counts, matches and extraction |
 | Stream mode | the same match whatever the chunk boundary |
+| Stream and vectored repeats (#60) | block mode: pinned shapes with exactly the extra row, and a random differential in which every difference is a repeat at a cut or the end, from a later call, that the documented recipes remove |
 | Vectored mode | a block scan of the concatenated blocks |
-| UTF-8 offsets | `charToRaw()` of the UTF-8 encoding |
+| UTF-8 offsets | `charToRaw()` of the UTF-8 encoding, and `gregexpr(useBytes = TRUE)` on random UTF-8 |
+| Approximate matching (`edit_distance`, `hamming_distance`) | `utils::adist(partial = TRUE)`; a naive window of substitutions |
+| Literal patterns | `grepl(fixed = TRUE)` |
 | Upstream #420 (libc++ 22+ with Boost before 1.92) | `[^A-Za-z]` does not match `"a"` under `HS_FLAG_UTF8` |
 | Serialised databases | round trip (same matches); damaged bytes rejected exhaustively |
 | `hs_save()` files | round trip; header fields straddled |
-| Hyperscan pattern files | the format's specification examples (`hsbench`, `hscollider`) |
-| Capture groups | `utils::strcapture(perl = TRUE)`, `regexec(perl = TRUE)`, every rule tried in order, JIT against the interpreter |
+| Hyperscan pattern files | the format's specification examples (`hsbench`, `hscollider`), and a round trip through a writer of random rule files, with random byte changes raising only the parser's classes |
+| Capture groups | `utils::strcapture(perl = TRUE)`, `regexec(perl = TRUE)`, every rule tried in order with base R alone, JIT against the interpreter |
 | Invalid UTF-8 under `HS_FLAG_UTF8` | `validUTF8()` |
 | The UTF-8 check in C (`src/core.c`) | a second decoder written from RFC 3629's definition |
-| The scan engine, fuzzed | block, stream (cut where the input says) and vectored scans of the same input give the same matches. Deliberate difference: repeats of a `HS_FLAG_MULTILINE` pattern's match are dropped before comparing, because stream and vectored mode report a `$` match before a final newline twice and block mode once ([#60](https://github.com/pedrobtz/vectorscan/issues/60), upstream [VectorCamp/vectorscan#452](https://github.com/VectorCamp/vectorscan/issues/452)) |
+| The scan engine, fuzzed | block, stream (cut where the input says) and vectored scans of the same input give the same matches. Deliberate difference: stream and vectored mode may report a match of block mode's again, and the harness allows that copy only where #60 puts it: the same id and end as a block match, an end within one byte of a cut or the end of the input, and in a stream from a later call than the first copy; under SOM the first copies in start order must be block mode's. `-DFUZZ_SCAN_STRICT` allows none ([#60](https://github.com/pedrobtz/vectorscan/issues/60), upstream [VectorCamp/vectorscan#452](https://github.com/VectorCamp/vectorscan/issues/452); 2026-12-26: the repeat needs neither HS_FLAG_MULTILINE nor a newline, so the old tolerance was both too wide and too narrow) |
 <!-- markdownlint-enable MD013 -->
 
 ## 11. After 0.1.0
@@ -380,6 +511,12 @@ Planned for 0.2.0 or later, and kept here so they are not lost:
   `"bytes"` strings are scanned as their bytes. No opt-out argument in
   0.1.0. It is a C pre-pass that runs before any buffer is allocated,
   which also fixes #56.
+  - Amendment (2026-12-26, #83): a pattern whose leading verbs include
+    `(*UTF8)` or `(*UTF)` counts as `HS_FLAG_UTF8` for the check;
+    `hs_compile()` ORs `HS_FLAG_UTF8` into the handle's cached
+    `pattern_flags` for it (not for `literal = TRUE`). Reason: Vectorscan
+    matches it as UTF-8, and the cached flags ride through `hs_serialize()`
+    and `hs_save()`, so the check survives a round trip.
 - **D9 (2026-12-26).** Serialized databases (`hs_deserialize()`,
   `hs_load()`) are trusted input only, amending [§6](#6-serialised-formats)
   ([#31](https://github.com/pedrobtz/vectorscan/issues/31); maintainer

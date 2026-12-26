@@ -33,8 +33,9 @@ checks what.
 
 As of 2026-12-26: everything in the design's §3 works and is tested; the
 version is 0.1.0, not yet tagged and not yet on r-universe or CRAN. The
-Review stage (#49) is what is left. 0.1.0 goes to r-universe first, CRAN
-later. configure refuses architectures
+Review stage (#49) fixed the critical review's findings (#72 to #119; the
+deferred ones are under "After 0.1.0" in the roadmap). 0.1.0 goes to
+r-universe first, CRAN later. configure refuses architectures
 Vectorscan does not support (design §9).
 
 ## Versions and dependents
@@ -100,7 +101,13 @@ Two layers, bridged by `.Call`:
   the allocations that build their call, run under `R_ToplevelExec()`,
   and the R wrapper re-raises their error after the scan. Anything else
   in a match handler must not call the R API: the match buffers are
-  `malloc()`ed and a failed growth sets a flag (#29).
+  `malloc()`ed and a failed growth sets a flag (#29). Warnings and messages
+  a callback raises are muffled and re-signalled in order after the scan,
+  an interrupt leaving a callback becomes `vectorscan_interrupt`, and only
+  a single `TRUE` stops a scan.
+- **A stream's state lives in the C struct.** Open, stopped or closed, read
+  with `vctrsn_hs_stream_state()`: a terminated scan leaves the stream
+  stopped, and it is marked closed only when `hs_close_stream()` succeeded.
 - **Nothing `malloc()`ed is live across an R call without an owner.**
   Match buffers belong to an external pointer made before them
   (`matches_owner()`), native objects go into external pointers made
@@ -151,6 +158,8 @@ Two layers, bridged by `.Call`:
   package without its Suggests.
 - `tools/sanitizer-exercise.R` is run by the ASan containers rather than
   testthat: it uses base R only.
+- File-level definitions go in helper files (`tests/testthat/helper-*.R`);
+  build-modes.yaml runs the suite shuffled and under `LC_ALL=C`.
 
 ## Continuous integration
 
@@ -162,17 +171,19 @@ requests; step 100 daily at 04:52 UTC and on dispatch), `coverage.yaml`
 (pinned to a commit, as it holds a write token), `assurance.yaml`,
 `vendor.yaml`, `vendor-upstream.yaml`, `pkgdown.yaml`, `alloc-failure.yaml`,
 `fuzz.yaml` (`tools/fuzz/fuzz_scan.c`: block, stream and vectored scans
-must agree; 30 seconds on pull requests, half an hour weekly and on
-dispatch, with a `reach-floor` over the scan-time sources) and
-`mutation.yaml` (Mull over `src/core.c` under `tools/ctest`; weekly, on
-dispatch, and on pull requests that touch what it reads). Each check
-builds `libhs`, so R-CMD-check, the sanitizers, gctorture and pkgdown pass
-`VECTORSCAN_BUILD_JOBS=4`.
+must agree, with repeats allowed only where #60 puts them; 30 seconds on
+pull requests, half an hour weekly and on dispatch, with a `reach-floor`
+over the scan-time sources) and `mutation.yaml` (Mull over `src/core.c`
+under `tools/ctest`; weekly, on dispatch, and on pull requests that touch
+what it reads). Each check builds `libhs`, so R-CMD-check, the sanitizers,
+gctorture and pkgdown pass `VECTORSCAN_BUILD_JOBS=4`.
 
-The package's own workflow is `build-modes.yaml`: the system-`libhs`, stub
-and two PCRE2 builds that R-CMD-check does not reach, and
-`tools/ci/configure-test.sh`, gated through
-`changes.yml`. It uses plain r-lib steps because the system job needs apt
+The package's own workflow is `build-modes.yaml`: the system-`libhs`,
+stub, `pcre2-none` and two PCRE2 builds that R-CMD-check does not reach, a
+Windows job for configure.win's vendored PCRE2 (full profile only), and
+`tools/ci/configure-test.sh`, gated through `changes.yml`. CI states the
+PCRE2 it expects with `VECTORSCAN_EXPECT_PCRE2` and `VECTORSCAN_EXPECT_JIT`,
+which `test-pcre2.R` asserts. It uses plain r-lib steps because the system job needs apt
 packages.
 
 The weekly runs are on Saturdays from 04:22 to 05:07 UTC, five minutes
@@ -202,5 +213,6 @@ build.
   `tools/vendor/fetch`. See `src/vendor/README.md`.
 - **Reported upstream, worked around here** (details in
   `src/vendor/README.md`): VectorCamp/vectorscan#451 (#4, patch 0005),
-  #452 (#60, the fuzzer drops the repeated match), #453 (#62, alignment
-  check off in the fuzzed libhs) and #455 (#66, `-fPIC` from configure).
+  #452 (#60, repeated matches passed through and documented; the fuzzer
+  allows them at a cut or the end only), #453 (#62, alignment check off in
+  the fuzzed libhs) and #455 (#66, `-fPIC` from configure).
