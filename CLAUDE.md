@@ -160,6 +160,9 @@ Two layers, bridged by `.Call`:
   testthat: it uses base R only.
 - File-level definitions go in helper files (`tests/testthat/helper-*.R`);
   build-modes.yaml runs the suite shuffled and under `LC_ALL=C`.
+- A property test takes its number of random cases from
+  `property_trials(n)`, which draws a tenth of them under gctorture. The
+  pull-request gctorture run holds the whole suite to 10 minutes.
 
 ## Continuous integration
 

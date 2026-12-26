@@ -2,11 +2,20 @@
 # format's description in ?hs_read_patterns, turns random rules into a
 # file, and reading the file must give the rules back; random byte changes
 # to such a file must either parse or raise the parser's own error classes.
+# property_trials() is in helper-trials.R.
+
+test_that("property tests draw every case outside gctorture", {
+  withr::local_envvar(R_ACTIONS_WORKFLOW = "r-cmd-check")
+  expect_identical(property_trials(1000L), 1000L)
+  withr::local_envvar(R_ACTIONS_WORKFLOW = "gctorture")
+  expect_identical(property_trials(1000L), 100L)
+  expect_identical(property_trials(5L), 1L)
+})
 
 test_that("hs_read_patterns() reads back the rules a writer put in a file (#100)", {
   withr::local_seed(100)
   path <- withr::local_tempfile(fileext = ".txt")
-  for (trial in 1:300) {
+  for (trial in seq_len(property_trials(300L))) {
     file <- random_pattern_file()
     bytes <- pattern_file_bytes(file$lines)
     writeBin(bytes, path)
@@ -22,7 +31,8 @@ test_that("a damaged pattern file parses or raises the parser's errors only (#10
   withr::local_seed(1001)
   path <- withr::local_tempfile(fileext = ".txt")
   outcomes <- c(parsed = 0L, refused = 0L)
-  for (trial in 1:1000) {
+  n <- property_trials(1000L)
+  for (trial in seq_len(n)) {
     bytes <- pattern_file_bytes(random_pattern_file()$lines)
     # One to three random bytes changed, dropped or put in, or a run of
     # digits put in (which can push an id or a value out of range).
@@ -67,6 +77,7 @@ test_that("a damaged pattern file parses or raises the parser's errors only (#10
       expect_identical(names(result)[1:3], c("id", "pattern", "flags"))
     }
   }
-  # Both outcomes happen, so neither branch is vacuous.
-  expect_true(all(outcomes > 50L))
+  # Both outcomes happen, so neither branch is vacuous: with seed 1001, 155
+  # of 1000 files are refused, and 19 of the first 100 (gctorture's).
+  expect_true(all(outcomes > n %/% 20L))
 })

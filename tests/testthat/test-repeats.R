@@ -151,10 +151,11 @@ test_that("every difference from block mode is a repeat at a cut or the end (#60
     f
   }
 
+  n_trials <- property_trials(1000L)
   trials <- 0L
   differing <- 0L
   failures <- character()
-  while (trials < 1000L) {
+  while (trials < n_trials) {
     np <- sample(1:3, 1)
     patterns <- replicate(np, pattern())
     flags <- vapply(seq_len(np), function(i) flag(), integer(1))
@@ -228,6 +229,7 @@ test_that("every difference from block mode is a repeat at a cut or the end (#60
   }
 
   expect_identical(head(failures, 10), character())
-  # Not vacuous: with seed 60, 59 of the 1000 trials have a repeat.
-  expect_gt(differing, 20L)
+  # Not vacuous: with seed 60, 59 of the 1000 trials have a repeat, and 6
+  # of the first 100, which are all gctorture draws.
+  expect_gt(differing, n_trials %/% 50L)
 })
