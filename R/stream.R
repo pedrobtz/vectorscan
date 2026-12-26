@@ -14,6 +14,11 @@
 hs_stream_open <- function(database) {
   check_database(database, compiled = TRUE)
 
+  # The stream lives on the database it was opened on. A later hs_compile()
+  # replaces the handle's pointers and metadata, so the stream keeps a
+  # snapshot of them: its external pointer protects the snapshot, which
+  # holds the original database and scratch (#26).
+  database <- snapshot_database(database)
   stream <- new.env(parent = emptyenv())
   stream$ptr <- .Call(
     vctrsn_hs_stream_open,

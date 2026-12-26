@@ -85,6 +85,9 @@ as_match_data_frame <- function(matches, database) {
 #' }
 hs_scan <- function(database, data, callback = NULL, context = NULL) {
   check_database(database, compiled = TRUE)
+  # A callback may recompile the handle; the scan and its results stay on
+  # the database as it was when the scan started.
+  database <- snapshot_database(database)
 
   has_callback <- !is.null(callback)
   callback <- make_match_callback(callback, database)
@@ -120,6 +123,9 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #' }
 hs_scan_vector <- function(database, data, callback = NULL, context = NULL) {
   check_database(database, compiled = TRUE)
+  # A callback may recompile the handle; the scan and its results stay on
+  # the database as it was when the scan started.
+  database <- snapshot_database(database)
 
   has_callback <- !is.null(callback)
   callback <- make_match_callback(callback, database)

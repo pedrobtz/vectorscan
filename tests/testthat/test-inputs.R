@@ -112,3 +112,124 @@ test_that("extended parameters change what matches", {
   expect_equal(scan_with("abcd", hs_ext(hamming_distance = 1), "xx abxd xx"), 7)
   expect_length(scan_with("abcd", NULL, "xx abxd xx"), 0L)
 })
+
+sort_matches <- function(m) {
+  m <- m[order(m$to, m$id, m$from), , drop = FALSE]
+  rownames(m) <- NULL
+  m
+}
+
+test_that("a vectored scan equals a block scan of the concatenation (#33)", {
+  skip_if_not(hs_available())
+  withr::local_seed(33)
+
+  alphabet <- c("a", "b", "c")
+  random_string <- function(n) {
+    paste(sample(alphabet, n, replace = TRUE), collapse = "")
+  }
+  for (round in 1:60) {
+    patterns <- unique(c(
+      vapply(1:3, function(i) random_string(sample(1:4, 1)), character(1)),
+      paste0(random_string(1), ".*", random_string(2))
+    ))
+    flags <- sample(c(0L, HS_FLAG_SOM_LEFTMOST), length(patterns), TRUE)
+    ids <- seq_along(patterns) - 1L
+    vdb <- hs_database(HS_MODE_VECTORED)
+    hs_compile(vdb, patterns, ids = ids, flags = flags)
+    bdb <- hs_database()
+    hs_compile(bdb, patterns, ids = ids, flags = flags)
+
+    text <- random_string(sample(0:40, 1))
+    cuts <- sort(sample(0:nchar(text), sample(0:6, 1), replace = TRUE))
+    bounds <- c(0, cuts, nchar(text))
+    blocks <- substring(text, head(bounds, -1) + 1, tail(bounds, -1))
+
+    info <- sprintf(
+      "patterns %s, blocks %s",
+      paste(patterns, collapse = " "),
+      paste(dQuote(blocks, FALSE), collapse = " ")
+    )
+    expect_identical(
+      sort_matches(hs_scan_vector(vdb, blocks)),
+      sort_matches(hs_scan(bdb, text)),
+      info = info
+    )
+    # The same through raw blocks, which is what a list of raw vectors is.
+    expect_identical(
+      sort_matches(hs_scan_vector(vdb, lapply(blocks, charToRaw))),
+      sort_matches(hs_scan(bdb, charToRaw(text))),
+      info = info
+    )
+  }
+})
+
+test_that("scan input over the length limit is refused on every path (#36)", {
+  skip_if_not(hs_available())
+  local_mocked_bindings(scan_input_limit = function() 10)
+
+  db <- hs_database()
+  hs_compile(db, "a")
+  vdb <- hs_database(HS_MODE_VECTORED)
+  hs_compile(vdb, "a")
+  sdb <- hs_database(HS_MODE_STREAM)
+  hs_compile(sdb, "a")
+  stream <- hs_stream_open(sdb)
+  on.exit(hs_stream_close(stream), add = TRUE)
+
+  at <- function(n) as.raw(c(rep(0x00, n - 1), 0x61))
+  for (n in 9:10) {
+    expect_identical(hs_scan(db, at(n))$to, as.numeric(n), info = n)
+    expect_identical(
+      hs_scan_vector(vdb, list(at(n)))$to,
+      as.numeric(n),
+      info = n
+    )
+    expect_identical(
+      hs_scan_vector(vdb, list(raw(), at(n)))$to,
+      as.numeric(n),
+      info = n
+    )
+    expect_identical(nrow(hs_stream_scan(stream, at(n))), 1L, info = n)
+  }
+  expect_error(
+    hs_scan(db, at(11)),
+    "at most 10 bytes",
+    class = "vectorscan_error_input_length"
+  )
+  expect_error(
+    hs_scan_vector(vdb, list(at(1), at(11))),
+    "at most 10 bytes",
+    class = "vectorscan_error_input_length"
+  )
+  expect_error(
+    hs_scan_vector(vdb, at(11)),
+    class = "vectorscan_error_input_length"
+  )
+  expect_error(
+    hs_stream_scan(stream, at(11)),
+    class = "vectorscan_error_input_length"
+  )
+  # The stream is still usable after a refused chunk.
+  expect_identical(nrow(hs_stream_scan(stream, at(10))), 1L)
+})
+
+test_that("raw inputs straddle 4 GiB (#36; VECTORSCAN_TEST_4GIB=true)", {
+  skip_if_not(hs_available())
+  skip_if_not(
+    identical(Sys.getenv("VECTORSCAN_TEST_4GIB"), "true"),
+    "needs 4 GiB of memory; set VECTORSCAN_TEST_4GIB=true"
+  )
+
+  db <- hs_database()
+  hs_compile(db, "a")
+  for (n in c(2^32 - 2, 2^32 - 1)) {
+    x <- raw(n)
+    x[n] <- as.raw(0x61)
+    expect_identical(hs_scan(db, x)$to, n)
+    rm(x)
+    invisible(gc())
+  }
+  x <- raw(2^32)
+  x[2^32] <- as.raw(0x61)
+  expect_error(hs_scan(db, x), class = "vectorscan_error_input_length")
+})

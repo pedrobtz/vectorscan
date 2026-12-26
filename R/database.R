@@ -35,6 +35,19 @@ new_hs_database <- function(mode = NA_integer_) {
   database
 }
 
+# A copy of the handle as it is now: the same database and scratch pointers,
+# and the metadata that goes with them. Whatever must keep working on these
+# pointers (a stream, a scan whose callback may recompile the handle) uses
+# the copy, so a later hs_compile() on the handle cannot change what it sees.
+snapshot_database <- function(database) {
+  copy <- list2env(
+    as.list.environment(database, all.names = TRUE),
+    parent = emptyenv()
+  )
+  class(copy) <- class(database)
+  copy
+}
+
 check_mode <- function(mode) {
   mode <- check_integerish(mode, "mode", len = 1L)
   check_nonnegative(mode, "mode")

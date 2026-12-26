@@ -121,6 +121,28 @@ stop_native_error <- function(code, operation) {
   stop(condition)
 }
 
+# Raised from C (database_addr() and its siblings in src/vectorscan.c,
+# pcre2_code_addr() in src/capture.c) when an external pointer is NULL: a
+# handle restored by readRDS() or load(), or a stream already freed.
+stop_invalid_handle <- function(what) {
+  condition <- structure(
+    list(
+      message = sprintf(
+        "%s pointer is no longer valid; compile or load it again.",
+        what
+      ),
+      call = NULL
+    ),
+    class = c(
+      "vectorscan_error_invalid_handle",
+      "vectorscan_error",
+      "error",
+      "condition"
+    )
+  )
+  stop(condition)
+}
+
 # Raised from C when hs_compile_ext_multi() rejects a pattern.
 stop_compile_error <- function(expression, reason) {
   condition <- structure(

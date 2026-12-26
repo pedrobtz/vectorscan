@@ -1,5 +1,18 @@
 # vectorscan 0.0.0.9000
 
+- A stream opened before its database was recompiled now keeps scanning
+  with the database it was opened on. It used to be handed the new
+  database's scratch, lose its matches silently, and after a garbage
+  collection read the freed database (#26). Likewise, a callback that
+  recompiles the database no longer changes the scan that called it.
+- A raw block or stream chunk of 4 GiB or more is refused with
+  `vectorscan_error_input_length` instead of being truncated modulo 2^32
+  (#36).
+- A handle restored by `readRDS()` gives an error of class
+  `vectorscan_error_invalid_handle` (#41).
+- `hs_load()` reports a file cut inside its header as truncated, and a
+  version that reads as `NA` as unsupported (#37).
+
 - Printing a database shows the number of patterns and its size in bytes as
   well as its mode, and says when a handle restored from another session is no
   longer valid.
