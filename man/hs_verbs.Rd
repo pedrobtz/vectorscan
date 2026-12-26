@@ -20,13 +20,15 @@ hs_extract(patterns, x, som = TRUE)
 \item{patterns}{A compiled block-mode \code{hs_database}, or patterns to compile
 (see Details).}
 
-\item{x}{A character vector to scan.}
+\item{x}{A character vector to scan, of at most \code{.Machine$integer.max}
+elements.}
 
-\item{per_pattern}{For \code{hs_detect()} and \code{hs_count()}: return a matrix with
-one column per pattern instead of one value per element.}
+\item{per_pattern}{\code{TRUE} or \code{FALSE}. For \code{hs_detect()} and \code{hs_count()}:
+return a matrix with one column per pattern instead of one value per
+element.}
 
-\item{som}{For \code{hs_match()} and \code{hs_extract()} when \code{patterns} are
-compiled on the fly: request start-of-match offsets.}
+\item{som}{\code{TRUE} or \code{FALSE}. For \code{hs_match()} and \code{hs_extract()} when
+\code{patterns} are compiled on the fly: request start-of-match offsets.}
 }
 \value{
 \itemize{
@@ -35,8 +37,11 @@ compiled on the fly: request start-of-match offsets.}
 \item \code{hs_count()}: an integer vector, or an integer matrix.
 \item \code{hs_match()}: a data frame with columns \code{input} (index into \code{x}), \code{id},
 \code{pattern} (the pattern's name, or the expression if it has none),
-\code{from}, \code{to} and \code{match}.
-\item \code{hs_extract()}: a list the length of \code{x} of character vectors.
+\code{from}, \code{to} and \code{match}. A \code{match} that is valid UTF-8 is marked
+\code{"UTF-8"}; one that is not (a match that ends inside a character,
+without \link{HS_FLAG_UTF8}) is marked \code{"bytes"}.
+\item \code{hs_extract()}: a list the length of \code{x} of character vectors, marked
+as \code{hs_match()}'s \code{match} is.
 }
 }
 \description{
@@ -59,8 +64,19 @@ themselves, in any form \code{\link[=hs_compile]{hs_compile()}} accepts (a chara
 possibly named, or a rules data frame). Given patterns, \code{hs_match()} and
 \code{hs_extract()} compile them with \link{HS_FLAG_SOM_LEFTMOST} so that start
 offsets, and hence the matched text, are known; pass \code{som = FALSE} to skip
-that. Given a database, start offsets exist only for patterns compiled
-with that flag, and \code{from} and \code{match} are \code{NA} for the others.
+that. Vectorscan cannot combine that flag with \link{HS_FLAG_SINGLEMATCH},
+\link{HS_FLAG_PREFILTER}, \link{HS_FLAG_QUIET} or \link{HS_FLAG_COMBINATION}, nor give it
+to the sub-expressions of a combination, so those patterns are compiled
+without it. Given a database, start offsets exist only for patterns
+compiled with that flag. \code{from} and \code{match} are \code{NA} for the others.
+
+Vectorscan reports only the id of the pattern that matched, so
+\code{hs_match()}, \code{hs_extract()} and \code{per_pattern = TRUE} need each pattern
+to have its own id: given patterns or a database in which two patterns
+share an id, they fail with an error of class
+\code{vectorscan_error_duplicate_ids}. \code{per_pattern = TRUE} also needs the
+database's pattern ids, which a database deserialized without them lacks
+(\code{vectorscan_error_unknown_ids}).
 
 Offsets are zero-based byte offsets into the UTF-8 encoding of each
 element: \code{from} is where the match starts and \code{to} where it ends, so the
@@ -75,8 +91,12 @@ element.
 
 Each element is scanned as the bytes of its UTF-8 form: latin1 and other
 native strings are translated first, and strings marked \code{"bytes"} are
-scanned as their bytes, untranslated. When a pattern is compiled with
-\link{HS_FLAG_UTF8} (or a database's flags are unknown, as after
+scanned as their bytes, untranslated. A native string that the session's
+locale cannot translate (any non-ASCII string in the C locale, for
+example, such as a line \code{\link[=readLines]{readLines()}} read from a UTF-8 file there) is
+scanned as its bytes too, as if it were marked \code{"bytes"}. When a pattern
+is compiled with \link{HS_FLAG_UTF8} or starts with \verb{(*UTF8)} or \verb{(*UTF)} (or
+a database's flags are unknown, as after
 \code{\link[=hs_deserialize]{hs_deserialize()}} of bytes without their attributes), every element must
 be valid UTF-8, as \code{\link[=validUTF8]{validUTF8()}} has it: Vectorscan's results on invalid
 UTF-8 are undefined. Otherwise the call fails, before anything is scanned,

@@ -7,8 +7,11 @@
 hs_database(mode = HS_MODE_BLOCK, platform = NULL)
 }
 \arguments{
-\item{mode}{One compile mode, such as \code{HS_MODE_BLOCK}, \code{HS_MODE_STREAM}, or
-\code{HS_MODE_VECTORED}.}
+\item{mode}{The compile mode: exactly one of \code{HS_MODE_BLOCK},
+\code{HS_MODE_STREAM} or \code{HS_MODE_VECTORED}. A stream-mode database whose
+patterns use \link{HS_FLAG_SOM_LEFTMOST} also needs a start-of-match horizon,
+one of the \verb{HS_MODE_SOM_HORIZON_*} constants OR-ed in with \code{\link[=bitwOr]{bitwOr()}}
+(see \link{vectorscan-constants}).}
 
 \item{platform}{Reserved for future platform-specific compile options.}
 }
