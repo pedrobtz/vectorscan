@@ -43,6 +43,13 @@ jobs:
          {"os": "windows-latest", "r": "devel"},
          {"os": "ubuntu-latest", "r": "release"},
          {"os": "ubuntu-latest", "r": "oldrel-1"}]
+      # CRAN's NOSUGGESTS and NOLD flavors, full profile only; roadmap
+      # Stage 5 names both. nosuggests checks that testthat, withr, knitr
+      # and rmarkdown are optional in fact; nold is R built
+      # --disable-long-double, one container leg for the R-side offset and
+      # length arithmetic (design §5.1, D7).
+      nosuggests: true
+      nold: true
       # Each leg builds the bundled libhs twice (vignettes, then the check), so
       # use the runners' cores and allow for the slow build.
       env: |
