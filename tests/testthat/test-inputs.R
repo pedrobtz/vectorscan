@@ -43,6 +43,22 @@ test_that("UTF-8 and Unicode property flags work", {
   expect_equal(nrow(hs_scan(db, "été")), 1L)
 })
 
+test_that("a negated class under UTF-8 excludes what it negates (upstream #420)", {
+  skip_if_not(hs_available())
+
+  # libc++ 22 and later with Boost before 1.92 made `[^A-Za-z]` under
+  # HS_FLAG_UTF8 match letters (VectorCamp/vectorscan#420); the bundled
+  # build takes Boost from BH >= 1.93.0-1. PCRE is the oracle.
+  db <- hs_database()
+  hs_compile(db, "[^A-Za-z]", flags = HS_FLAG_UTF8)
+  x <- c("a", "z", "A", "Z", "1", " ", "\u00e9", "ab1", "abcXYZ")
+  got <- vapply(x, function(s) nrow(hs_scan(db, s)) > 0L, logical(1))
+
+  expect_false(got[["a"]])
+  expect_true(got[["1"]])
+  expect_identical(unname(got), grepl("[^A-Za-z]", x, perl = TRUE))
+})
+
 test_that("large inputs are scanned in one call", {
   skip_if_not(hs_available())
 

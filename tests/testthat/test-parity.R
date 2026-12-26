@@ -105,3 +105,50 @@ test_that("native errors carry a class per Vectorscan error", {
   })
   expect_s3_class(junk, "vectorscan_error_native")
 })
+
+test_that("HS_FLAG_*, HS_MODE_* and HS_EXT_FLAG_* match the bundled headers", {
+  # The oracle is the vendored hs_compile.h itself. It is in the source tree
+  # only, so this runs under devtools::test() and the coverage job, not in an
+  # installed package's R CMD check.
+  header <- test_path("../../src/vendor/vectorscan/src/hs_compile.h")
+  skip_if_not(file.exists(header), "the vendored hs_compile.h is not here")
+
+  lines <- readLines(header)
+  re <- "^#define (HS_(FLAG|MODE|EXT_FLAG)_[A-Z0-9_]+)\\s+(.*?)\\s*(/\\*.*)?$"
+  defs <- regmatches(lines, regexec(re, lines, perl = TRUE))
+  defs <- defs[lengths(defs) > 0L]
+  name <- vapply(defs, `[[`, "", 2L)
+  value <- vapply(defs, `[[`, "", 4L)
+
+  # Values are decimal literals, optionally with a U/ULL suffix, or
+  # (1U << n).
+  parse_value <- function(v) {
+    v <- gsub("[()]", "", v)
+    if (grepl("<<", v, fixed = TRUE)) {
+      parts <- strsplit(v, "<<", fixed = TRUE)[[1]]
+      return(
+        as.numeric(sub("U+L*$", "", trimws(parts[1]))) *
+          2^as.numeric(trimws(parts[2]))
+      )
+    }
+    as.numeric(sub("U*L*$", "", trimws(v)))
+  }
+  header_values <- vapply(value, parse_value, numeric(1))
+  names(header_values) <- name
+
+  # HS_MODE_NOSTREAM is upstream's alias of HS_MODE_BLOCK; the package does
+  # not define it. HS_FLAG_NONE is the package's own name for 0.
+  header_values <- header_values[names(header_values) != "HS_MODE_NOSTREAM"]
+  ns <- asNamespace("vectorscan")
+  ours <- ls(ns, pattern = "^HS_(FLAG|MODE|EXT_FLAG)_", all.names = TRUE)
+  ours <- setdiff(ours, "HS_FLAG_NONE")
+
+  expect_setequal(ours, names(header_values))
+  for (nm in names(header_values)) {
+    expect_identical(
+      as.numeric(get(nm, envir = ns)),
+      header_values[[nm]],
+      label = nm
+    )
+  }
+})
