@@ -207,23 +207,41 @@ test_that("scan input over the length limit is refused on every path (#36)", {
   expect_identical(nrow(hs_stream_scan(stream, at(10))), 1L)
 })
 
-test_that("raw inputs straddle 4 GiB (#36; VECTORSCAN_TEST_4GIB=true)", {
+test_that("raw inputs straddle 4 GiB on every scan (#36, #96; VECTORSCAN_TEST_4GIB=true)", {
   skip_if_not(hs_available())
   skip_if_not(
     identical(Sys.getenv("VECTORSCAN_TEST_4GIB"), "true"),
     "needs 4 GiB of memory; set VECTORSCAN_TEST_4GIB=true"
   )
 
-  db <- hs_database()
-  hs_compile(db, "a")
-  for (n in c(2^32 - 2, 2^32 - 1)) {
+  db <- hs_compile("a")
+  vdb <- hs_compile(hs_database(HS_MODE_VECTORED), "a")
+  sdb <- hs_compile(hs_database(HS_MODE_STREAM), "a")
+  # One input at a time, an "a" in its last byte, so a length cut modulo
+  # 2^32 would lose the match. The scans take the raw vector as it is: a
+  # list() of it and the scans' own checks copy nothing, so at most one
+  # input of 4 GiB is alive.
+  for (n in c(2^32 - 2, 2^32 - 1, 2^32)) {
     x <- raw(n)
     x[n] <- as.raw(0x61)
-    expect_identical(hs_scan(db, x)$to, n)
+    stream <- hs_stream_open(sdb)
+    if (n < 2^32) {
+      expect_identical(hs_scan(db, x)$to, n, info = n)
+      expect_identical(hs_scan_vector(vdb, list(x))$to, n, info = n)
+      expect_identical(hs_stream_scan(stream, x)$to, n, info = n)
+    } else {
+      expect_error(hs_scan(db, x), class = "vectorscan_error_input_length")
+      expect_error(
+        hs_scan_vector(vdb, list(x)),
+        class = "vectorscan_error_input_length"
+      )
+      expect_error(
+        hs_stream_scan(stream, x),
+        class = "vectorscan_error_input_length"
+      )
+    }
+    hs_stream_close(stream)
     rm(x)
     invisible(gc())
   }
-  x <- raw(2^32)
-  x[2^32] <- as.raw(0x61)
-  expect_error(hs_scan(db, x), class = "vectorscan_error_input_length")
 })
