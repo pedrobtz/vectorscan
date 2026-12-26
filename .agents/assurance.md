@@ -6,7 +6,8 @@ columns as they are.
 
 - **Statuses:** a cell is a fact, `gap #<issue>` or `n/a: <reason>`.
 - **Written:** 2026-12-25, from the code at `6819d28` (roadmap Stage 0).
-  The gaps are closed in roadmap Stage 4; rchk was closed in Stage 1.
+  The gaps are closed in roadmap Stages 4a, 4b and 4c; rchk was closed in
+  Stage 1. Updated 2026-12-26 by Stage 4a (lifecycle, limits, oracles).
 - **Evidence for the kinds:**
   - `compiled`: `src/vectorscan.c`, `src/capture.c`, and the bundled
     Vectorscan and PCRE2 built at install.
@@ -55,11 +56,11 @@ One row per boundary the package crosses. An oracle knows the answer:
 | --- | --- | --- |
 | Block-mode matching (verbs) | base R `grepl()` on 500 random strings, any pattern and per pattern | tests/testthat/test-verbs.R |
 | Stream mode, chunk boundaries | equivalent inputs: the same single match at every cut of the text | tests/testthat/test-stream.R |
-| Vectored scan (hs_scan_vector) | equals hs_scan() of the concatenated blocks, on random blocks and patterns | gap #33 |
+| Vectored scan (hs_scan_vector) | equals hs_scan() of the concatenated blocks, on random blocks (empty ones included) and patterns, ids, `from` and `to` | tests/testthat/test-inputs.R |
 | UTF-8 byte offsets and matched text | `charToRaw()` of the UTF-8 encoding; latin1 input equals its UTF-8 form | tests/testthat/test-inputs.R, test-verbs.R |
 | Literal patterns | the strings as written, with regex metacharacters (`a.b`, `(x`) | tests/testthat/test-parity-b.R |
 | Vectorscan serialized database, round trip | same matches, mode and SOM offsets as the original | tests/testthat/test-serialize.R |
-| Vectorscan serialized database, damaged bytes | every truncation and every single-byte change is rejected with vectorscan_error_native, or scans as the original does | gap #34 |
+| Vectorscan serialized database, damaged bytes | every truncation and every single-byte change (three values per byte) is rejected with vectorscan_error_native, or scans as the original does; the same for every truncation and header byte of a `VSCANRDB` file, rejected with vectorscan_error | tests/testthat/test-serialize.R |
 | `hs_save()` file (`VSCANRDB`) | round trip; a plain Vectorscan file reads the same; damaged version and count rejected | tests/testthat/test-serialize.R |
 | Hyperscan pattern file (`hs_read_patterns()`) | the format's examples (ids, `/` inside the regex, flags, `{ext}`, CRLF) and one refusal per malformed form | tests/testthat/test-parity-b.R |
 | Capture groups, one pattern | `utils::strcapture(perl = TRUE)` on a log; `regexec(perl = TRUE)` on random strings | tests/testthat/test-capture.R, test-capture-loop.R |
@@ -80,10 +81,10 @@ cannot apply.
 <!-- markdownlint-disable MD013 -->
 | Object | Sequences | Fork | Unwind | Owner |
 | --- | --- | --- | --- | --- |
-| hs_database (database and scratch external pointers, in an environment) | gap #41 | n/a: heap memory only, no OS handle, thread or PID-bound state; a forked child scans its own copy | tests/testthat/test-callbacks.R (a scan after a callback error); allocation failure is #29 | n/a: owns both pointers, freed by their finalizers; holds no borrowed pointer |
-| hs_stream (stream wrapper, borrowing the database's scratch) | tests/testthat/test-stream.R (scan and close after close, database out of scope, finalizer of unclosed streams) | n/a: heap memory only, as hs_database | tools/sanitizer-exercise.R (stream callback error, under ASan) | gap #26 |
-| hs_capture_pattern (PCRE2 code external pointer) | gap #41 | n/a: heap memory only, as hs_database | n/a: PCRE2's per-call memory comes from R_alloc(), which R reclaims on an error or interrupt | n/a: owns its code, freed by its finalizer |
-| hs_capture_rules (PCRE2 codes and a Vectorscan prefilter database) | gap #41 | n/a: heap memory only, as hs_database | n/a: as hs_capture_pattern and hs_database | n/a: each part owned by its own finalizer |
+| hs_database (database and scratch external pointers, in an environment) | tests/testthat/test-lifecycle.R (use before compile, recompile then scan, re-entrant scan from a callback then a scan, recompile and serialize from a callback, readRDS() then use) | n/a: heap memory only, no OS handle, thread or PID-bound state; a forked child scans its own copy | tests/testthat/test-callbacks.R (a scan after a callback error); allocation failure is #29 | n/a: owns both pointers, freed by their finalizers; holds no borrowed pointer |
+| hs_stream (stream wrapper, scanned with the scratch of the database snapshot it protects) | tests/testthat/test-stream.R (scan and close after close, database out of scope, finalizer of unclosed streams, recompile then gc() then scan and close); test-lifecycle.R (readRDS() then use) | n/a: heap memory only, as hs_database | tools/sanitizer-exercise.R (stream callback error, under ASan) | tests/testthat/test-stream.R and tools/sanitizer-exercise.R (#26: the stream keeps a snapshot of its database, so a recompile and gc() leave it on the original's match, ids and offsets) |
+| hs_capture_pattern (PCRE2 code external pointer) | tests/testthat/test-lifecycle.R (readRDS() then use, then the original) | n/a: heap memory only, as hs_database | n/a: PCRE2's per-call memory comes from R_alloc(), which R reclaims on an error or interrupt | n/a: owns its code, freed by its finalizer |
+| hs_capture_rules (PCRE2 codes and a Vectorscan prefilter database) | tests/testthat/test-lifecycle.R (readRDS() then use, then the original) | n/a: heap memory only, as hs_database | n/a: as hs_capture_pattern and hs_database | n/a: each part owned by its own finalizer |
 <!-- markdownlint-enable MD013 -->
 
 ## Limits
@@ -94,10 +95,10 @@ One row per limit the package enforces. "Straddled by" is the test of
 <!-- markdownlint-disable MD013 -->
 | Limit | Unit | Straddled by |
 | --- | --- | --- |
-| Raw scan input length (hs_scan, hs_scan_vector blocks, hs_stream_scan) | bytes, 2^32 - 1 | gap #36 |
-| hs_load() pattern count against the file size | patterns (8 header bytes each) | gap #37 |
-| PCRE2 match_limit and depth_limit (hs_capture) | PCRE2 match calls; backtracking depth | gap #38 |
-| hs_ext() offsets (min_offset, max_offset, min_length) | bytes, at most 2^53 | gap #39 |
-| Start-of-match horizon (HS_MODE_SOM_HORIZON_SMALL, _MEDIUM) | bytes, 2^16 and 2^32 | gap #40 |
+| Raw scan input length (hs_scan, hs_scan_vector blocks, hs_stream_scan) | bytes, 2^32 - 1 | tests/testthat/test-inputs.R: the limit lowered to 10, so 9, 10 and 11 bytes on hs_scan, hs_scan_vector blocks and hs_stream_scan, vectorscan_error_input_length on all; 2^32 - 2, 2^32 - 1 and 2^32 bytes with VECTORSCAN_TEST_4GIB=true (4 GiB of memory, run by hand) |
+| hs_load() pattern count against the file size | patterns (8 header bytes each) | tests/testthat/test-serialize.R (the header one byte short, exact, one byte over, for 0, 1 and 3 patterns) |
+| PCRE2 match_limit and depth_limit (hs_capture) | PCRE2 match calls; backtracking depth | tests/testthat/test-capture-hardening.R (pcre2test's minimum limits and one below, interpreter and JIT, and a rule set; .Machine$integer.max accepted) |
+| hs_ext() offsets (min_offset, max_offset, min_length) | bytes, at most 2^53 | tests/testthat/test-ext.R (2^53 - 1 and 2^53 accepted and reaching Vectorscan unchanged, 2^53 + 2 refused) |
+| Start-of-match horizon (HS_MODE_SOM_HORIZON_SMALL, _MEDIUM) | bytes, 2^16 and 2^32 | tests/testthat/test-stream.R (`_SMALL`: 2^16 - 1, 2^16 and 2^16 + 1 exact, 2^18 NA, in three chunk sizes); `_MEDIUM`'s 2^32 needs a 4 GiB stream and is not straddled |
 | Compile error message buffer (vctrsn_hs_compile) | bytes, 1023 | n/a: Vectorscan's compile messages are fixed strings well under the buffer, so no message reaches it |
 <!-- markdownlint-enable MD013 -->

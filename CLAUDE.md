@@ -34,9 +34,7 @@ checks what.
 As of 2026-12-25: everything in the design's §3 works and is tested; the
 package is public at 0.0.0.9000 and not yet on r-universe or CRAN. 0.1.0
 goes to r-universe first, CRAN later. configure refuses architectures
-Vectorscan does not support (design §9). A stream left on a
-freed database after a recompile is
-[#26](https://github.com/pedrobtz/vectorscan/issues/26).
+Vectorscan does not support (design §9).
 
 ## Versions and dependents
 
@@ -96,8 +94,10 @@ Two layers, bridged by `.Call`:
   ([#29](https://github.com/pedrobtz/vectorscan/issues/29)).
 - **Native objects are freed by their finalizers only.** Database,
   scratch, stream and PCRE2 pointers are external pointers with C
-  finalizers; never free them from R. A stream's pointer protects its
-  database environment.
+  finalizers; never free them from R. A stream's pointer protects a
+  snapshot of its database (`snapshot_database()`), not the handle, so a
+  recompile cannot free what the stream scans with (#26). Scans use the
+  same snapshot.
 - **User-facing errors go through `stop_vectorscan()`** with a specific
   `class` (`vectorscan_error_mode`, ...), never bare `stop()`; native
   errors are raised by R functions so they carry a class per error code.

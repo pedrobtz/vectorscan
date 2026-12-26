@@ -125,16 +125,26 @@ in the interpreter. Measurements and the backend decision:
   fails with `vectorscan_error_scratch_in_use`; the package is not
   thread-shared, so one scratch is enough.
 - **`hs_stream`** is an environment holding the stream external pointer and
-  its database. The stream's external pointer protects the database
-  environment, so a stream keeps its database alive. A stream opened before
-  its database is recompiled is not handled yet
-  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)).
+  a snapshot of its database: a copy of the handle's pointers and metadata
+  as they were when the stream was opened. The stream's external pointer
+  protects the snapshot, so a stream keeps its database and scratch alive,
+  and a later `hs_compile()` on the handle leaves the stream scanning, and
+  reporting ids and start offsets, as the database it was opened on
+  (2026-12-26, [#26](https://github.com/pedrobtz/vectorscan/issues/26):
+  the snapshot needs no state to track, where refusing to recompile a
+  handle with open streams would). The stream holds no raw scratch
+  pointer; its finalizer closes it without a callback, which reads neither
+  the scratch nor the database.
+- **A scan** (`hs_scan()`, `hs_scan_vector()`) uses the same snapshot, so
+  a callback that recompiles the handle does not change the scan it is
+  called from (2026-12-26, found with #26).
 - **`hs_capture_pattern`** and **`hs_capture_rules`** hold PCRE2 code
   external pointers and, for rule sets, a Vectorscan prefilter database.
 
 Every native object is freed by a registered C finalizer, never from R. A
 handle restored by `readRDS()` has a `NULL` pointer and errors with "no
-longer valid". Printing a database
+longer valid", of class `vectorscan_error_invalid_handle` (2026-12-26,
+[#41](https://github.com/pedrobtz/vectorscan/issues/41)). Printing a database
 shows its mode, pattern count and size, and reports such a handle as invalid
 instead of failing (2026-12-26: printing must be safe on any handle).
 
@@ -159,6 +169,10 @@ Vectorscan reports a real start offset only for patterns compiled with
 `normalize_match_from()` reports `from = NA` for the others, including after
 deserialisation. In stream mode a start offset needs one of the
 `HS_MODE_SOM_HORIZON_*` modes; a start beyond the horizon is `NA`.
+Vectorscan guarantees the start within the horizon (2^16 bytes for
+`_SMALL`); past it, a start in an earlier stream write is `NA`, and how far
+past depends on the write sizes (2026-12-26,
+[#40](https://github.com/pedrobtz/vectorscan/issues/40)).
 
 ### 5.3 Callbacks and unwinding
 
@@ -181,7 +195,8 @@ buffers with `R_Realloc()` inside the handler, so an allocation failure can
   little-endian format version (1), a 4-byte pattern count `n`, `n` ids and
   `n` flags as 4-byte little-endian integers, then the Vectorscan bytes.
   `hs_load()` reads this format and plain Vectorscan files, and checks the
-  pattern count against the file size before reading.
+  pattern count against the file size before reading. The ids and flags
+  carry no checksum: a damaged id or flag is read as written.
 
 Both readers take bytes the user did not produce (untrusted input).
 Vectorscan validates the header and the bytecode's checksum.
@@ -193,7 +208,9 @@ User-facing errors are conditions of class `vectorscan_error`, raised by
 per Vectorscan error code under `vectorscan_error_native`
 (`vectorscan_error_db_mode`, `vectorscan_error_scratch_in_use`, ...), and
 compile errors are `vectorscan_error_compile` with the offending
-`expression` and the `reason`. See `?vectorscan-errors`.
+`expression` and the `reason`. A handle whose pointer is gone gives
+`vectorscan_error_invalid_handle`, and scan input over 2^32 - 1 bytes
+`vectorscan_error_input_length` (D7). See `?vectorscan-errors`.
 
 ## 8. Build and native code
 
@@ -306,6 +323,9 @@ Planned for 0.2.0 or later, and kept here so they are not lost:
 - **D7 (2026-12-25).** Raw inputs are limited by Vectorscan's `unsigned
   int` lengths (2^32 - 1 bytes). Longer inputs must be refused, not
   truncated ([#36](https://github.com/pedrobtz/vectorscan/issues/36)).
+  Done in Stage 4a (2026-12-26): refused in R with
+  `vectorscan_error_input_length`, telling the user to scan longer input
+  in stream mode; a callback count past `INT_MAX` is returned as a double.
 
 ## 13. Open questions
 
