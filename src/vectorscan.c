@@ -2,6 +2,7 @@
 #include <R_ext/Memory.h>
 #include <R_ext/Utils.h>
 #include <Rinternals.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -367,6 +368,10 @@ static void free_scan_context(vctrsn_scan_context_t *ctx) {
 
 static SEXP scan_context_result(vctrsn_scan_context_t *ctx) {
   if (!ctx->collect) {
+    /* The callback count, a double past INT_MAX rather than wrapped (#36). */
+    if (ctx->count > INT_MAX) {
+      return Rf_ScalarReal((double)ctx->count);
+    }
     return Rf_ScalarInteger((int)ctx->count);
   }
 

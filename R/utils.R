@@ -69,9 +69,30 @@ recycle_or_check <- function(x, n, name) {
   }
 }
 
+# Vectorscan takes scan lengths as unsigned int, so one block or stream chunk
+# holds at most 2^32 - 1 bytes. A longer raw vector is refused rather than
+# truncated modulo 2^32 (#36). A string is at most 2^31 - 1 bytes in R, so
+# only raw input can reach the limit. A function, so the tests can lower it.
+scan_input_limit <- function() 2^32 - 1
+
+check_input_length <- function(data, name) {
+  limit <- scan_input_limit()
+  if (length(data) > limit) {
+    stop_vectorscan(
+      sprintf(
+        "`%s` must be at most %.0f bytes; scan longer input in stream mode, in chunks.",
+        name,
+        limit
+      ),
+      class = "vectorscan_error_input_length"
+    )
+  }
+  data
+}
+
 as_hs_raw <- function(data, name = "data") {
   if (is.raw(data)) {
-    return(data)
+    return(check_input_length(data, name))
   }
 
   if (is.character(data) && length(data) == 1L && !is.na(data)) {
@@ -83,7 +104,7 @@ as_hs_raw <- function(data, name = "data") {
 
 as_hs_raw_list <- function(data, name = "data") {
   if (is.raw(data)) {
-    return(list(data))
+    return(list(check_input_length(data, name)))
   }
 
   if (is.character(data)) {
