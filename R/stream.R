@@ -55,10 +55,10 @@ print.hs_stream <- function(x, ...) {
 
 check_stream <- function(stream) {
   if (!inherits(stream, "hs_stream")) {
-    stop_vectorscan("`stream` must be an `hs_stream` object.")
+    stop_argument("`stream` must be an `hs_stream` object.")
   }
   if (identical(stream_state(stream), "closed")) {
-    stop_vectorscan("`stream` is already closed.")
+    stop_argument("`stream` is already closed.")
   }
 
   invisible(stream)
@@ -76,14 +76,10 @@ check_stream <- function(stream) {
 #' @param stream An open `hs_stream`.
 #' @param data A raw vector or string, scanned and checked as in
 #'   [hs_scan()].
-#' @param callback Optional function called as
-#'   `callback(id, from, to, flags, context)` for each match. Return `TRUE`
-#'   (a single `TRUE`) to stop scanning, which ends the stream; any other
-#'   value continues.
-#' @param context Optional object passed to `callback` as it is, never
-#'   evaluated.
-#' @return A data frame of matches when `callback` is `NULL`; otherwise the
-#'   number of callback invocations, invisibly.
+#' @inheritParams hs_scan
+#' @return As for [hs_scan()], with offsets counted from the start of the
+#'   stream; `from` is also `NA` for a start beyond the database's
+#'   start-of-match horizon.
 #' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples
@@ -132,8 +128,7 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
 #'   `callback(id, from, to, flags, context)` for each match found at the
 #'   end of the stream. Return `TRUE` (a single `TRUE`) to report no more;
 #'   any other value continues. The stream is freed either way.
-#' @return A data frame of matches found while closing when `callback` is
-#'   `NULL`; otherwise the number of callback invocations, invisibly.
+#' @return As for [hs_stream_scan()], for the matches found while closing.
 #' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples

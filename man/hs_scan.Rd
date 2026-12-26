@@ -24,8 +24,12 @@ vector is scanned as it is, unchecked.}
 evaluated: a symbol or a call arrives as itself.}
 }
 \value{
-A data frame of matches when \code{callback} is \code{NULL}; otherwise the
-number of callback invocations, invisibly.
+Without \code{callback}, a data frame with one row per match and
+columns \code{id} (the pattern's id), \code{from} (the zero-based byte offset at
+which the match starts: \code{NA} unless every pattern with that id was
+compiled with \link{HS_FLAG_SOM_LEFTMOST}), \code{to} (the offset just past its
+end) and \code{flags} (Vectorscan's match flags, always 0). With
+\code{callback}, the number of callback invocations, invisibly.
 }
 \description{
 Scan one block of data

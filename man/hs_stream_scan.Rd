@@ -14,15 +14,16 @@ hs_stream_scan(stream, data, callback = NULL, context = NULL)
 
 \item{callback}{Optional function called as
 \code{callback(id, from, to, flags, context)} for each match. Return \code{TRUE}
-(a single \code{TRUE}) to stop scanning, which ends the stream; any other
-value continues.}
+(a single \code{TRUE}) to stop scanning; any other value, \code{NULL}, \code{NA} and
+\code{1} included, continues. See "Callbacks".}
 
 \item{context}{Optional object passed to \code{callback} as it is, never
-evaluated.}
+evaluated: a symbol or a call arrives as itself.}
 }
 \value{
-A data frame of matches when \code{callback} is \code{NULL}; otherwise the
-number of callback invocations, invisibly.
+As for \code{\link[=hs_scan]{hs_scan()}}, with offsets counted from the start of the
+stream; \code{from} is also \code{NA} for a start beyond the database's
+start-of-match horizon.
 }
 \description{
 A callback that stops the scan, by returning \code{TRUE} or by an error or an

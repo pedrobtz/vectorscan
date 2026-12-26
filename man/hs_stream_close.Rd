@@ -15,11 +15,10 @@ end of the stream. Return \code{TRUE} (a single \code{TRUE}) to report no more;
 any other value continues. The stream is freed either way.}
 
 \item{context}{Optional object passed to \code{callback} as it is, never
-evaluated.}
+evaluated: a symbol or a call arrives as itself.}
 }
 \value{
-A data frame of matches found while closing when \code{callback} is
-\code{NULL}; otherwise the number of callback invocations, invisibly.
+As for \code{\link[=hs_stream_scan]{hs_stream_scan()}}, for the matches found while closing.
 }
 \description{
 Reports the matches that are only known at the end of the stream (a

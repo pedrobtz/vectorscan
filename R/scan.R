@@ -13,7 +13,7 @@ make_match_callback <- function(callback, database, context) {
   }
 
   if (!is.function(callback)) {
-    stop_vectorscan("`callback` must be a function or `NULL`.")
+    stop_argument("`callback` must be a function or `NULL`.")
   }
 
   force(callback)
@@ -100,16 +100,9 @@ normalize_match_from <- function(database, ids, from) {
     return(from)
   }
 
-  idx <- match(ids, database$pattern_ids)
-  known <- !is.na(idx)
-  has_som <- rep(FALSE, length(ids))
-  has_som[known] <- bitwAnd(
-    database$pattern_flags[idx[known]],
-    HS_FLAG_SOM_LEFTMOST
-  ) !=
-    0L
-
-  from[!has_som] <- NA_real_
+  # A start is known only when every pattern with the id has
+  # HS_FLAG_SOM_LEFTMOST (#74).
+  from[!som_known(database, ids)] <- NA_real_
   from
 }
 
@@ -138,8 +131,12 @@ as_match_data_frame <- function(matches, database) {
 #'   `1` included, continues. See "Callbacks".
 #' @param context Optional object passed to `callback` as it is, never
 #'   evaluated: a symbol or a call arrives as itself.
-#' @return A data frame of matches when `callback` is `NULL`; otherwise the
-#'   number of callback invocations, invisibly.
+#' @return Without `callback`, a data frame with one row per match and
+#'   columns `id` (the pattern's id), `from` (the zero-based byte offset at
+#'   which the match starts: `NA` unless every pattern with that id was
+#'   compiled with [HS_FLAG_SOM_LEFTMOST]), `to` (the offset just past its
+#'   end) and `flags` (Vectorscan's match flags, always 0). With
+#'   `callback`, the number of callback invocations, invisibly.
 #' @section Callbacks:
 #' The callback runs inside Vectorscan's scan, where the caller's condition
 #' handlers and restarts cannot be reached directly, so what it raises is
@@ -199,8 +196,8 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #' @param data A raw vector, character vector, or list of raw vectors/strings.
 #'   Strings are scanned and checked as in [hs_scan()]. Zero blocks
 #'   (`character()`, `list()`) are scanned as empty input.
-#' @return A data frame of matches when `callback` is `NULL`; otherwise the
-#'   number of callback invocations, invisibly.
+#' @return The same as [hs_scan()]; offsets count from the start of the
+#'   first block, as if the blocks were concatenated.
 #' @inheritSection hs_scan Callbacks
 #' @export
 #' @examples

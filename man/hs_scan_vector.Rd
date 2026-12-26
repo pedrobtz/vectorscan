@@ -22,8 +22,8 @@ Strings are scanned and checked as in \code{\link[=hs_scan]{hs_scan()}}. Zero bl
 evaluated: a symbol or a call arrives as itself.}
 }
 \value{
-A data frame of matches when \code{callback} is \code{NULL}; otherwise the
-number of callback invocations, invisibly.
+The same as \code{\link[=hs_scan]{hs_scan()}}; offsets count from the start of the
+first block, as if the blocks were concatenated.
 }
 \description{
 Scan vectored data

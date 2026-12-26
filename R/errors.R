@@ -18,17 +18,19 @@
 #'     `per_pattern` columns), with field `ids` (the repeated ids);
 #'   * `vectorscan_error_unknown_ids`: `per_pattern = TRUE` on a database
 #'     whose pattern ids are unknown (deserialized without them).
-#' * `vectorscan_error_compile`: a pattern did not compile. For Vectorscan
-#'   the condition has fields `expression` (the zero-based index of the
-#'   offending pattern) and `reason` (Vectorscan's message).
+#' * `vectorscan_error_compile`: a pattern did not compile. The condition
+#'   has fields `expression` (the zero-based index of the offending pattern)
+#'   and `reason` (the library's message). Errors from PCRE2
+#'   ([hs_capture()]) also have `offset`, PCRE2's zero-based byte offset in
+#'   the pattern.
 #' * `vectorscan_error_native`: any other error returned by the Vectorscan
 #'   library, with fields `code` and `operation`, and one class per error
 #'   code: `vectorscan_error_invalid`, `_nomem`, `_scan_terminated`,
 #'   `_compiler`, `_db_version`, `_db_platform`, `_db_mode` (for example, a
 #'   stream opened on a block-mode database), `_bad_align`, `_bad_alloc`,
 #'   `_scratch_in_use`, `_arch`, `_insufficient_space` and `_unknown`.
-#' * `vectorscan_error_nomem`: memory ran out, in Vectorscan or while the
-#'   package collected the matches.
+#' * `vectorscan_error_nomem`: memory ran out, in Vectorscan, while the
+#'   package collected the matches, or for PCRE2's match data.
 #' * `vectorscan_error_invalid_utf8`: an element of the input is not valid
 #'   UTF-8 and the patterns are matched as UTF-8 (a pattern has
 #'   [HS_FLAG_UTF8] or starts with `(*UTF8)` or `(*UTF)`, the database's
@@ -53,7 +55,10 @@
 #'
 #' An error raised inside a match callback is not wrapped: the scan stops
 #' and the callback's own condition is re-raised, with its class and
-#' message.
+#' message. Its warnings and messages are signalled again after the scan.
+#' An interrupt or a restart out of a callback is signalled as
+#' `vectorscan_interrupt`, which inherits from `interrupt` and is not a
+#' `vectorscan_error` (see the Callbacks section of [hs_scan()]).
 #'
 #' @name vectorscan-errors
 #' @examples

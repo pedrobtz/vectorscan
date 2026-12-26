@@ -26,17 +26,19 @@ result needs to tell them apart (a verb's \code{pattern} labels or
 \item \code{vectorscan_error_unknown_ids}: \code{per_pattern = TRUE} on a database
 whose pattern ids are unknown (deserialized without them).
 }
-\item \code{vectorscan_error_compile}: a pattern did not compile. For Vectorscan
-the condition has fields \code{expression} (the zero-based index of the
-offending pattern) and \code{reason} (Vectorscan's message).
+\item \code{vectorscan_error_compile}: a pattern did not compile. The condition
+has fields \code{expression} (the zero-based index of the offending pattern)
+and \code{reason} (the library's message). Errors from PCRE2
+(\code{\link[=hs_capture]{hs_capture()}}) also have \code{offset}, PCRE2's zero-based byte offset in
+the pattern.
 \item \code{vectorscan_error_native}: any other error returned by the Vectorscan
 library, with fields \code{code} and \code{operation}, and one class per error
 code: \code{vectorscan_error_invalid}, \verb{_nomem}, \verb{_scan_terminated},
 \verb{_compiler}, \verb{_db_version}, \verb{_db_platform}, \verb{_db_mode} (for example, a
 stream opened on a block-mode database), \verb{_bad_align}, \verb{_bad_alloc},
 \verb{_scratch_in_use}, \verb{_arch}, \verb{_insufficient_space} and \verb{_unknown}.
-\item \code{vectorscan_error_nomem}: memory ran out, in Vectorscan or while the
-package collected the matches.
+\item \code{vectorscan_error_nomem}: memory ran out, in Vectorscan, while the
+package collected the matches, or for PCRE2's match data.
 \item \code{vectorscan_error_invalid_utf8}: an element of the input is not valid
 UTF-8 and the patterns are matched as UTF-8 (a pattern has
 \link{HS_FLAG_UTF8} or starts with \verb{(*UTF8)} or \verb{(*UTF)}, the database's
@@ -62,7 +64,10 @@ read; the field \code{line} is its line number.
 
 An error raised inside a match callback is not wrapped: the scan stops
 and the callback's own condition is re-raised, with its class and
-message.
+message. Its warnings and messages are signalled again after the scan.
+An interrupt or a restart out of a callback is signalled as
+\code{vectorscan_interrupt}, which inherits from \code{interrupt} and is not a
+\code{vectorscan_error} (see the Callbacks section of \code{\link[=hs_scan]{hs_scan()}}).
 }
 \examples{
 if (hs_available()) {

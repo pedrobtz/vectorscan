@@ -309,7 +309,20 @@ compile_capture_rules <- function(patterns, jit = TRUE) {
   }
   patterns <- unname(patterns)
 
-  compiled <- lapply(patterns, pcre2_compile_pattern, jit = jit)
+  # A rule set's PCRE2 error names the format (#80).
+  compiled <- lapply(seq_along(patterns), function(r) {
+    tryCatch(
+      pcre2_compile_pattern(patterns[[r]], jit = jit),
+      vectorscan_error_compile = function(e) {
+        stop_pcre2_compile_error(
+          e$offset,
+          e$reason,
+          expression = r - 1L,
+          label = labels[[r]]
+        )
+      }
+    )
+  })
   group_names <- lapply(compiled, function(cmp) rule_group_names(cmp$names))
   columns <- unique(unlist(group_names))
   if ("pattern" %in% columns) {

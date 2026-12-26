@@ -755,3 +755,57 @@ test_that("argument errors carry vectorscan_error_argument (#109)", {
   argument(hs_capture("(a)", "a", proto = 1))
   argument(hs_capture(c("(a)", "(b)"), "a", proto = data.frame(z = 1)))
 })
+
+test_that("low-level scans give a start only when every pattern with the id has SOM (#74)", {
+  skip_if_not(hs_available())
+  som <- c(HS_FLAG_SOM_LEFTMOST, 0L)
+  horizon <- bitwOr(HS_MODE_STREAM, HS_MODE_SOM_HORIZON_LARGE)
+  for (flags in list(som, rev(som))) {
+    db <- hs_compile(
+      hs_database(),
+      c("foo", "bar"),
+      ids = c(7, 7),
+      flags = flags
+    )
+    expect_identical(hs_scan(db, "xx foo bar")$from, c(NA_real_, NA_real_))
+    seen <- numeric()
+    hs_scan(
+      db,
+      "xx foo bar",
+      callback = function(id, from, to, flags, context) {
+        seen <<- c(seen, from)
+        FALSE
+      }
+    )
+    expect_identical(seen, c(NA_real_, NA_real_))
+    expect_identical(
+      hs_scan(hs_deserialize(hs_serialize(db)), "xx foo bar")$from,
+      c(NA_real_, NA_real_)
+    )
+    vdb <- hs_compile(
+      hs_database(HS_MODE_VECTORED),
+      c("foo", "bar"),
+      ids = c(7, 7),
+      flags = flags
+    )
+    expect_identical(
+      hs_scan_vector(vdb, c("xx foo", " bar"))$from,
+      c(NA_real_, NA_real_)
+    )
+    sdb <- hs_compile(
+      hs_database(horizon),
+      c("foo", "bar"),
+      ids = c(7, 7),
+      flags = flags
+    )
+    stream <- hs_stream_open(sdb)
+    expect_identical(
+      hs_stream_scan(stream, "xx foo bar")$from,
+      c(NA_real_, NA_real_)
+    )
+    hs_stream_close(stream)
+  }
+  # The oracle: with distinct ids the SOM pattern has its start.
+  db <- hs_compile(hs_database(), c("foo", "bar"), ids = c(7, 8), flags = som)
+  expect_identical(hs_scan(db, "xx foo bar")$from, c(3, NA))
+})
