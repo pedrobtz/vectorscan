@@ -53,9 +53,34 @@ check_mode <- function(mode) {
 
 #' @export
 print.hs_database <- function(x, ...) {
-  state <- if (is_hs_database_compiled(x)) "compiled" else "empty"
-  mode <- mode_label(x$mode)
-  cat(sprintf("<hs_database: %s, %s>\n", state, mode))
+  compiled <- is_hs_database_compiled(x)
+  # A handle restored by readRDS() looks compiled, but its pointer is gone and
+  # asking for the size fails. Printing it must not.
+  size <- if (compiled) {
+    tryCatch(hs_database_size(x), error = function(e) NULL)
+  }
+  state <- if (!compiled) {
+    "empty"
+  } else if (is.null(size)) {
+    "invalid"
+  } else {
+    "compiled"
+  }
+
+  cat(sprintf("<hs_database: %s, %s>\n", state, mode_label(x$mode)))
+  if (state == "invalid") {
+    cat("  the handle is no longer valid; compile or load it again\n")
+    return(invisible(x))
+  }
+
+  # A compiled database holds at least one pattern, so no ids means they were
+  # not restored (serialized bytes without hs_serialize()'s attributes).
+  count <- length(x$pattern_ids)
+  count <- if (compiled && count == 0L) "unknown" else sprintf("%d", count)
+  cat(sprintf("  patterns: %s\n", count))
+  if (compiled) {
+    cat(sprintf("  size: %.0f bytes\n", size))
+  }
   invisible(x)
 }
 
