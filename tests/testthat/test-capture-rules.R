@@ -22,7 +22,7 @@ test_that("each element is captured by the first matching format", {
 })
 
 test_that("rule sets agree with trying every rule in order", {
-  set.seed(7)
+  withr::local_seed(7)
   make <- function() {
     switch(
       sample(4, 1),
@@ -55,6 +55,27 @@ test_that("rule sets agree with trying every rule in order", {
   }
   expect_identical(compiled$prefiltered, expected)
   expect_output(print(compiled), "5 rules")
+})
+
+test_that("naive() fills repeated and colliding names as rule sets do (#98, #79)", {
+  # The cases the old oracle, built on the package's own helpers, shared a
+  # bug with: names repeated in one format (?J), and an unnamed group whose
+  # V<k> the format gives to a named group.
+  rules3 <- c(
+    dup = "(?J)^(?:(?<k>a)|(?<k>b))=(?<v>\\d)$",
+    clash = "^(\\w)-(?<V1>\\w)$",
+    plain = "^(\\w+)$"
+  )
+  x <- c("a=1", "b=2", "x-y", "word", "none here", NA)
+  want <- naive(rules3, x)
+  # By hand: the k column takes whichever k took part; clash's unnamed
+  # group is V1.1, and plain's V1 shares the column clash names V1.
+  expect_named(want, c("pattern", "k", "v", "V1.1", "V1"))
+  expect_identical(want$pattern, c("dup", "dup", "clash", "plain", NA, NA))
+  expect_identical(want$k, c("a", "b", NA, NA, NA, NA))
+  expect_identical(want$V1.1, c(NA, NA, "x", NA, NA, NA))
+  expect_identical(want$V1, c(NA, NA, "y", "word", NA, NA))
+  expect_identical(hs_capture(rules3, x), want)
 })
 
 test_that("shared group names share a column; proto types by name", {

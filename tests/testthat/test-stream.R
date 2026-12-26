@@ -71,6 +71,10 @@ test_that("a stream keeps its database alive", {
 
 test_that("unclosed streams are released by their finalizer", {
   skip_if_not(hs_available())
+  # No counter sees a stream freed, so the oracle is valgrind's leak check
+  # (native-checks.yaml runs this suite under it and fails on "definitely
+  # lost"): 50 unclosed streams leak there if the finalizer does not free
+  # them. Here, only that the finalizers run (#98).
 
   db <- hs_database(HS_MODE_STREAM)
   hs_compile(db, "foo")
