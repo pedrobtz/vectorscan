@@ -1,12 +1,15 @@
 # Deserialize a database
 
-The mode is read from the database itself. Pattern ids and flags come
-from the attributes
+The mode is read from the database itself, with the start-of-match
+horizon (`HS_MODE_SOM_HORIZON_*`) from the `hs_mode` attribute
 [`hs_serialize()`](https://pedrobtz.github.io/vectorscan/reference/hs_serialize.md)
-attaches; without them (bytes from another tool, or with the attributes
-dropped) `from` is reported as Vectorscan gives it, which is `0` for
-patterns compiled without
-[HS_FLAG_SOM_LEFTMOST](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md).
+attaches, when it agrees with the database. Pattern ids and flags come
+from the attributes too; without them (bytes from another tool, or with
+the attributes dropped) `from` is reported as Vectorscan gives it, which
+is `0` for patterns compiled without
+[HS_FLAG_SOM_LEFTMOST](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md),
+and a stream-mode database's mode has no horizon, so it cannot take more
+patterns with that flag.
 
 ## Usage
 

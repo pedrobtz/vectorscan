@@ -1,11 +1,17 @@
 # Compile expressions into a database
 
 Patterns can be given as a character vector, optionally named, or as a
-data frame of rules with a `pattern` column and optional `id`, `flags`
-and `name` columns. Names label the patterns in the output of
+data frame of rules with a `pattern` column and optional `id`, `flags`,
+`name` and `ext` columns, each read as the argument of the same name
+(`ext` a list column of
+[`hs_ext()`](https://pedrobtz.github.io/vectorscan/reference/hs_ext.md)
+objects or `NULL`s, as
+[`hs_read_patterns()`](https://pedrobtz.github.io/vectorscan/reference/hs_read_patterns.md)
+writes it). Names label the patterns in the output of
 [hs_match()](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
 [hs_detect()](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
-and friends.
+and friends; a `name` column is character, a factor, or whole numbers
+(written out in full).
 
 ## Usage
 
@@ -34,7 +40,8 @@ hs_compile(
 
 - ids:
 
-  Optional integer ids. Defaults to zero-based pattern positions.
+  Optional non-negative integer ids, recycled from length 1. Defaults to
+  zero-based pattern positions.
 
 - flags:
 
@@ -47,23 +54,33 @@ hs_compile(
 
   Optional
   [`hs_ext()`](https://pedrobtz.github.io/vectorscan/reference/hs_ext.md)
-  object or list of
+  object, used for every pattern, or a list of
   [`hs_ext()`](https://pedrobtz.github.io/vectorscan/reference/hs_ext.md)
-  objects.
+  objects (`NULL` for none), recycled from length 1.
 
 - literal:
 
-  If `TRUE`, the expressions are plain strings to find, not regular
-  expressions: `"a.b"` matches only `"a.b"`. Literals compile faster and
-  into smaller databases, and only the flags `HS_FLAG_CASELESS`,
-  `HS_FLAG_SINGLEMATCH` and `HS_FLAG_SOM_LEFTMOST` apply; `ext` cannot
-  be used.
+  `TRUE` or `FALSE`. If `TRUE`, the expressions are plain strings to
+  find, not regular expressions: `"a.b"` matches only `"a.b"`. Literals
+  compile faster and into smaller databases, and only the flags
+  `HS_FLAG_CASELESS`, `HS_FLAG_SINGLEMATCH` and `HS_FLAG_SOM_LEFTMOST`
+  apply; `ext` cannot be used.
 
 ## Value
 
-`database`, invisibly.
+The compiled `hs_database`, invisibly: `database` itself, or a new
+block-mode database in the one-call form `hs_compile(patterns)`.
 
 ## Details
+
+Vectorscan reports only a match's id, so patterns that share an id
+cannot be told apart in the results. `hs_compile()` allows it, as
+Vectorscan does (a single `ids` value is recycled to every pattern), but
+the verbs that report which pattern matched refuse such a database (see
+[hs_verbs](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)),
+and a match's start offset is known only when every pattern with its id
+has
+[HS_FLAG_SOM_LEFTMOST](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md).
 
 `hs_compile(expressions)`, without a database, compiles into a new
 block-mode database and returns it.

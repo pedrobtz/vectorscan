@@ -13,3 +13,9 @@
 
 - [Benchmarking vectorscan against R's regex
   engines](https://pedrobtz.github.io/vectorscan/articles/benchmarks.md):
+
+- [Install and build from
+  source](https://pedrobtz.github.io/vectorscan/articles/installation.md):
+
+  What an installation from source needs, which platforms it supports,
+  and how to change the build.

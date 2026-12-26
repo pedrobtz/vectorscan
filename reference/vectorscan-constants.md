@@ -42,6 +42,11 @@ HS_MODE_SOM_HORIZON_MEDIUM
 HS_MODE_SOM_HORIZON_SMALL
 ```
 
+## Value
+
+Each constant is a single integer: a compile flag (`HS_FLAG_*`) or a
+database mode (`HS_MODE_*`).
+
 ## Details
 
 Combine flags with [`bitwOr()`](https://rdrr.io/r/base/bitwise.html),

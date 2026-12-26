@@ -37,6 +37,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/parsing-logs.html">Parsing logs</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Benchmarking vectorscan against R's regex engines</a></li>
+    <li><a class="dropdown-item" href="../articles/installation.html">Install and build from source</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -72,8 +73,9 @@
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://pedrobtz.github.io/vectorscan/">vectorscan</a></span><span class="op">)</span></span></code></pre></div>
 <p>We take four lines of a log and ask which of them match a set of
 rules, what matched and where, and how to turn a line into columns. The
-patterns are compiled by <a href="https://github.com/VectorCamp/vectorscan" class="external-link">Vectorscan</a> into one
-database, so each string is read once however many rules there are.</p>
+patterns are compiled by <a href="https://github.com/VectorCamp/vectorscan" class="external-link">Vectorscan</a>, the
+portable fork of Intel’s Hyperscan, into one database, so each string is
+read once however many rules there are.</p>
 <div class="section level2">
 <h2 id="which-lines-match">Which lines match?<a class="anchor" aria-label="anchor" href="#which-lines-match"></a>
 </h2>
@@ -111,8 +113,9 @@ after it:</p>
 <h2 id="what-matched-and-where">What matched, and where?<a class="anchor" aria-label="anchor" href="#what-matched-and-where"></a>
 </h2>
 <p><code><a href="../reference/hs_verbs.html">hs_match()</a></code> returns one row per match: the element of
-<code>log</code> it was found in (<code>input</code>), the rule, its
-offsets and the text.</p>
+<code>log</code> it was found in (<code>input</code>), the rule’s number
+counting from zero (<code>id</code>) and its name, the offsets and the
+text.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/hs_verbs.html">hs_match</a></span><span class="op">(</span><span class="va">rules</span>, <span class="va">log</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   input id pattern from to               match</span></span>
@@ -157,7 +160,9 @@ repetition with nothing after it matches several times over:</p>
 keep and pass in place of the patterns. Ask for
 <code>"som_leftmost"</code> (start of match) if you want
 <code>from</code> and the matched text back, because Vectorscan records
-only where a match ends unless told otherwise.</p>
+only where a match ends unless told otherwise. Given patterns, as above,
+<code><a href="../reference/hs_verbs.html">hs_match()</a></code> and <code><a href="../reference/hs_verbs.html">hs_extract()</a></code> ask for it
+themselves.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">rules</span>, flags <span class="op">=</span> <span class="st">"som_leftmost"</span><span class="op">)</span></span>
 <span><span class="va">db</span></span>
@@ -200,11 +205,11 @@ gives the columns types, as in <code><a href="https://rdrr.io/r/utils/strcapture
 <div class="section level2">
 <h2 id="the-low-level-interface">The low-level interface<a class="anchor" aria-label="anchor" href="#the-low-level-interface"></a>
 </h2>
-<p>The functions above are built on a binding of the Hyperscan C API,
-for when you need streams, callbacks or control over ids and flags. You
-make a database for one mode, compile into it, and scan one piece of
-input. The result has one row per match, with <code>from</code>
-<code>NA</code> for a pattern compiled without
+<p>The functions above are built on a binding of Vectorscan’s C API,
+which is Hyperscan’s, for when you need streams, callbacks or control
+over ids and flags. You make a database for one mode, compile into it,
+and scan one piece of input. The result has one row per match, with
+<code>from</code> <code>NA</code> for a pattern compiled without
 <code>HS_FLAG_SOM_LEFTMOST</code>:</p>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/hs_database.html">hs_database</a></span><span class="op">(</span><span class="va">HS_MODE_BLOCK</span><span class="op">)</span></span>
@@ -259,6 +264,14 @@ patterns, rule tables and flags.</li>
 <li>
 <code><a href="../reference/hs_ext.html">?hs_ext</a></code>: minimum lengths, offsets and approximate
 matching.</li>
+<li>
+<code><a href="../reference/hs_stream_open.html">?hs_stream_open</a></code> and <code><a href="../reference/hs_scan_vector.html">?hs_scan_vector</a></code>:
+streams and vectored input, and the repeated matches they can
+report.</li>
+<li>
+<a href="https://pedrobtz.github.io/vectorscan/articles/installation.html">Install
+and build from source</a>: build requirements, supported platforms and
+build options.</li>
 <li>
 <a href="https://pedrobtz.github.io/vectorscan/reference/index.html">Reference</a>:
 every function, including serialization and Hyperscan pattern

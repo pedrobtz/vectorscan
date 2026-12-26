@@ -1,6 +1,8 @@
 # Create extended expression parameters
 
-`hs_ext()` creates extended compile parameters for one expression.
+`hs_ext()` creates extended compile parameters for one expression. Each
+is a non-negative whole number, at most 2^53, or `NULL` to leave it
+unset.
 
 ## Usage
 
@@ -16,19 +18,26 @@ hs_ext(
 
 ## Arguments
 
-- min_offset, max_offset, min_length:
+- min_offset, max_offset:
 
-  Optional non-negative offsets.
+  Optional bounds on the end offset of a match: it must end at least
+  `min_offset` and at most `max_offset` bytes into the data.
+
+- min_length:
+
+  Optional minimum length of a match in bytes, from its start to its
+  end.
 
 - edit_distance, hamming_distance:
 
-  Optional non-negative distances.
+  Optional distances: a match may be within this many edits (insertions,
+  deletions, substitutions) or substitutions of the expression.
 
 ## Value
 
-An object that can be passed to
-[`hs_compile()`](https://pedrobtz.github.io/vectorscan/reference/hs_compile.md)
-through `ext`.
+An object of class `hs_ext`, for
+[`hs_compile()`](https://pedrobtz.github.io/vectorscan/reference/hs_compile.md)'s
+`ext` argument or a rules data frame's `ext` column.
 
 ## Examples
 

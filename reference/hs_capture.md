@@ -41,14 +41,25 @@ hs_capture_compile(pattern, jit = TRUE)
 
 - jit:
 
-  For `hs_capture_compile()`: use PCRE2's just-in-time compiler when
-  available. `FALSE` runs PCRE2's interpreter, which is slower but gives
-  the same results.
+  `TRUE` or `FALSE`. For `hs_capture_compile()`: use PCRE2's
+  just-in-time compiler when available. `FALSE` runs PCRE2's
+  interpreter, which is slower but gives the same results.
 
 ## Value
 
-A data frame with `length(x)` rows and one column per capture group,
-plus a `pattern` column first for several formats.
+`hs_capture()`: a data frame with `length(x)` rows and one column per
+capture group, plus a `pattern` column first for several formats. A
+single pattern without capture groups gives a data frame with no rows
+and no columns, as
+[`utils::strcapture()`](https://rdrr.io/r/utils/strcapture.html) does;
+several formats always give `length(x)` rows.
+
+`hs_capture_compile()`: an object of class `hs_capture_pattern` for a
+single pattern, or `hs_capture_rules` for several formats, to pass to
+`hs_capture()` as `pattern`. It holds native pointers, so it cannot be
+saved and restored: one restored by
+[`readRDS()`](https://rdrr.io/r/base/readRDS.html) prints as invalid and
+fails with an error of class `vectorscan_error_invalid_handle`.
 
 ## Details
 
@@ -68,30 +79,48 @@ an integer column, and so on); without it every column is character.
 
 `pattern` can also be a character vector of formats, typically named,
 for input that mixes them (log lines from several services, say). Each
-element is captured by the first format, in order, that matches it. The
-result gains a first column, `pattern`, with the name of that format (or
-the expression, for an unnamed one), and has one column per group name
-across all formats: groups with the same name share a column, and a
-format that lacks a group leaves it `NA`.
+element is captured by the first format, in order, that matches it. An
+element that hits `match_limit` or `depth_limit` on a format stops
+there, since whether that format matches is unknown: it gets an `NA`
+row, with `pattern` `NA`, and counts towards the warning (see "Untrusted
+input"). The result gains a first column, `pattern`, with the name of
+that format (or the expression, for an unnamed one), and has one column
+per group name across all formats: groups with the same name share a
+column, and a format that lacks a group leaves it `NA`. Within one
+format, groups that share a name (with `(?J)`) fill one column from the
+first of them that took part in the match, as PCRE2 itself reads such a
+name. An unnamed group is called `V<k>` after its number, or `V<k>.1`
+(as [`make.unique()`](https://rdrr.io/r/base/make.unique.html) would
+have it) if its format names another group `V<k>`.
 
 Formats are routed with Vectorscan: one pass over `x` finds, for each
-element, the formats that can match it (Vectorscan's prefilter mode,
-which never misses a match), and PCRE2 then runs only there. The result
-is the same as trying every format on every element in order, but with
-many formats it is several times faster. A format Vectorscan cannot
-compile even in prefilter mode (PCRE2's branch reset `(?|...)`, for
-example) is simply tried on every element that is still unmatched.
+element, the formats that can match it (Vectorscan's prefilter mode),
+and PCRE2 then runs only there; with many formats that is several times
+faster. Vectorscan's parser and Unicode tables are not PCRE2's, so only
+formats the two read alike are routed: formats in ASCII that use no
+Unicode property (`\p`, `\P`), no `(*UCP)`, no code point escape
+(`\x{...}`, `\o{...}`, `\N{...}`) and no brace other than the
+quantifiers `{n}`, `{n,}` and `{n,m}` (PCRE2 10.43 and later also read
+`{,n}` and spaces inside braces as quantifiers). Every other format, and
+any that Vectorscan cannot compile even in prefilter mode (PCRE2's
+branch reset `(?|...)`, for example), is tried with PCRE2 on every
+element that is still unmatched. Either way, the result is that of
+trying every format on every element in order.
 
 ## Untrusted input
 
 Some patterns can take exponential time on some inputs (nested
 quantifiers such as `(a+)+$`, for example). `match_limit` bounds the
-work PCRE2 may do per element, and `depth_limit` its backtracking memory
+work PCRE2 may do per element, and `depth_limit` its backtracking depth
 (in the interpreter; the just-in-time compiled code has its own fixed
 stack, and an element that exhausts it is retried in the interpreter).
 An element that hits a limit gives an `NA` row and counts towards the
-warning, so one pathological line cannot stall or abort a scan. Both
-default to PCRE2's own defaults (a match limit of 10,000,000).
+warning, so a pathological line that runs into either limit costs that
+line, not the scan. Both default to PCRE2's own defaults (a match limit
+of 10,000,000). They do not bound the memory PCRE2 takes for its
+backtracking frames: a deeply nested match on a long element can use
+hundreds of megabytes under the default `depth_limit`, and if R cannot
+allocate them the call fails. Set `depth_limit` lower for such input.
 
 Elements that do not match, and `NA` elements, give a row of `NA`. A
 group that does not take part in the match (an optional group, or a
@@ -102,8 +131,10 @@ branch not taken) is `NA`, where
 ## Encodings and invalid UTF-8
 
 Elements are matched as UTF-8: latin1 and other native strings are
-translated first, and strings marked `"bytes"` are taken as their bytes.
-Every element must be valid UTF-8, as
+translated first, and strings marked `"bytes"` are taken as their bytes,
+as are native strings that the session's locale cannot translate (any
+non-ASCII string in the C locale, for example). The pattern must not be
+marked `"bytes"`. Every element must be valid UTF-8, as
 [`validUTF8()`](https://rdrr.io/r/base/validUTF8.html) has it, with one
 pattern or several: otherwise the call fails, before anything is
 matched, with an error of class `vectorscan_error_invalid_utf8` whose

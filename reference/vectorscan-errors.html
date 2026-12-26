@@ -25,6 +25,7 @@ classes sit in front of it:"></head><body>
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/parsing-logs.html">Parsing logs</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Benchmarking vectorscan against R's regex engines</a></li>
+    <li><a class="dropdown-item" href="../articles/installation.html">Install and build from source</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -53,28 +54,60 @@ classes sit in front of it:</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
 
-<ul><li><p><code>vectorscan_error_compile</code>: a pattern did not compile. The condition has
-fields <code>expression</code> (the zero-based index of the offending pattern) and
-<code>reason</code> (Vectorscan's message).</p></li>
+<ul><li><p><code>vectorscan_error_argument</code>: an argument is not what the function takes
+(the wrong type, length or range, a missing value, an integer outside
+R's integer range, <code>TRUE</code> or <code>FALSE</code> expected). Some argument errors
+carry a more specific class in front of this one:</p><ul><li><p><code>vectorscan_error_mode</code>: a <code>mode</code> without exactly one of the base
+modes, or a database of the wrong mode for the call;</p></li>
+<li><p><code>vectorscan_error_platform</code>: <code>platform</code> given to <code><a href="hs_database.html">hs_database()</a></code>;</p></li>
+<li><p><code>vectorscan_error_flags</code>: an unknown flag letter or name in
+<code><a href="hs_flags.html">hs_flags()</a></code>;</p></li>
+<li><p><code>vectorscan_error_duplicate_ids</code>: patterns that share an id where the
+result needs to tell them apart (a verb's <code>pattern</code> labels or
+<code>per_pattern</code> columns), with field <code>ids</code> (the repeated ids);</p></li>
+<li><p><code>vectorscan_error_unknown_ids</code>: <code>per_pattern = TRUE</code> on a database
+whose pattern ids are unknown (deserialized without them).</p></li>
+</ul></li>
+<li><p><code>vectorscan_error_compile</code>: a pattern did not compile. The condition
+has fields <code>expression</code> (the zero-based index of the offending pattern)
+and <code>reason</code> (the library's message). Errors from PCRE2
+(<code><a href="hs_capture.html">hs_capture()</a></code>) also have <code>offset</code>, PCRE2's zero-based byte offset in
+the pattern.</p></li>
 <li><p><code>vectorscan_error_native</code>: any other error returned by the Vectorscan
 library, with fields <code>code</code> and <code>operation</code>, and one class per error
 code: <code>vectorscan_error_invalid</code>, <code>_nomem</code>, <code>_scan_terminated</code>,
-<code>_db_version</code>, <code>_db_platform</code>, <code>_db_mode</code> (for example, a stream opened
-on a block-mode database), <code>_bad_align</code>, <code>_bad_alloc</code>,
+<code>_compiler</code>, <code>_db_version</code>, <code>_db_platform</code>, <code>_db_mode</code> (for example, a
+stream opened on a block-mode database), <code>_bad_align</code>, <code>_bad_alloc</code>,
 <code>_scratch_in_use</code>, <code>_arch</code>, <code>_insufficient_space</code> and <code>_unknown</code>.</p></li>
+<li><p><code>vectorscan_error_nomem</code>: memory ran out, in Vectorscan, while the
+package collected the matches, or for PCRE2's match data.</p></li>
 <li><p><code>vectorscan_error_invalid_utf8</code>: an element of the input is not valid
 UTF-8 and the patterns are matched as UTF-8 (a pattern has
-<a href="vectorscan-constants.html">HS_FLAG_UTF8</a>, the database's flags are unknown, or the call is
-<code><a href="hs_capture.html">hs_capture()</a></code>). Nothing is scanned. The condition has fields <code>index</code>
-(every invalid element) and <code>byte</code> (the 1-based position of the first
-invalid byte in the first of them), and its message names the
-one-line ways to make those elements <code>NA</code> or to repair them.</p></li>
-<li><p><code>vectorscan_error_mode</code>, <code>vectorscan_error_platform</code> and
-<code>vectorscan_error_unavailable</code>: invalid arguments and builds without
-Vectorscan.</p></li>
+<a href="vectorscan-constants.html">HS_FLAG_UTF8</a> or starts with <code>(*UTF8)</code> or <code>(*UTF)</code>, the database's
+flags are unknown, or the call is <code><a href="hs_capture.html">hs_capture()</a></code>). Nothing is scanned.
+The condition has fields <code>index</code> (every invalid element) and <code>byte</code>
+(the 1-based position of the first invalid byte in the first of them),
+and its message names the one-line ways to make those elements <code>NA</code> or
+to repair them.</p></li>
+<li><p><code>vectorscan_error_input_length</code>: input longer than a scan can take (a
+raw vector over 2^32 - 1 bytes, or a character vector over
+<code>.Machine$integer.max</code> elements for the verbs).</p></li>
+<li><p><code>vectorscan_error_invalid_handle</code>: a database, stream or capture
+pattern whose native pointer is gone (restored by <code><a href="https://rdrr.io/r/base/readRDS.html" class="external-link">readRDS()</a></code> or
+<code><a href="https://rdrr.io/r/base/load.html" class="external-link">load()</a></code>); compile or load it again.</p></li>
+<li><p><code>vectorscan_error_file</code>: <code><a href="hs_save.html">hs_save()</a></code>, <code><a href="hs_load.html">hs_load()</a></code> or
+<code><a href="hs_read_patterns.html">hs_read_patterns()</a></code> cannot read or write the file, or it is not a
+valid database file; the field <code>path</code> names it.</p></li>
+<li><p><code>vectorscan_error_pattern_file</code>: a line of a pattern file cannot be
+read; the field <code>line</code> is its line number.</p></li>
+<li><p><code>vectorscan_error_unavailable</code>: the build has no Vectorscan (or, for
+<code><a href="hs_capture.html">hs_capture()</a></code>, no PCRE2).</p></li>
 </ul><p>An error raised inside a match callback is not wrapped: the scan stops
 and the callback's own condition is re-raised, with its class and
-message.</p>
+message. Its warnings and messages are signaled again after the scan.
+An interrupt or a restart out of a callback is signaled as
+<code>vectorscan_interrupt</code>, which inherits from <code>interrupt</code> and is not a
+<code>vectorscan_error</code> (see the Callbacks section of <code><a href="hs_scan.html">hs_scan()</a></code>).</p>
     </div>
 
     <div class="section level2">

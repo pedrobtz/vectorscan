@@ -21,6 +21,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/parsing-logs.html">Parsing logs</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Benchmarking vectorscan against R's regex engines</a></li>
+    <li><a class="dropdown-item" href="../articles/installation.html">Install and build from source</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -66,17 +67,42 @@ vector is scanned as it is, unchecked.</p></dd>
 
 <dt id="arg-callback">callback<a class="anchor" aria-label="anchor" href="#arg-callback"></a></dt>
 <dd><p>Optional function called as
-<code>callback(id, from, to, flags, context)</code>. Return <code>TRUE</code> to stop scanning.</p></dd>
+<code>callback(id, from, to, flags, context)</code> for each match. Return <code>TRUE</code>
+(a single <code>TRUE</code>) to stop scanning; any other value, <code>NULL</code>, <code>NA</code> and
+<code>1</code> included, continues. See "Callbacks".</p></dd>
 
 
 <dt id="arg-context">context<a class="anchor" aria-label="anchor" href="#arg-context"></a></dt>
-<dd><p>Optional object passed to <code>callback</code>.</p></dd>
+<dd><p>Optional object passed to <code>callback</code> as it is, never
+evaluated: a symbol or a call arrives as itself.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A data frame of matches when <code>callback</code> is <code>NULL</code>; otherwise the
-number of callback invocations, invisibly.</p>
+    <p>Without <code>callback</code>, a data frame with one row per match and
+columns <code>id</code> (the pattern's id), <code>from</code> (the zero-based byte offset at
+which the match starts: <code>NA</code> unless every pattern with that id was
+compiled with <a href="vectorscan-constants.html">HS_FLAG_SOM_LEFTMOST</a>), <code>to</code> (the offset just past its
+end) and <code>flags</code> (Vectorscan's match flags, always 0). With
+<code>callback</code>, the number of callback invocations, invisibly.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="callbacks">Callbacks<a class="anchor" aria-label="anchor" href="#callbacks"></a></h2>
+
+
+<p>The callback runs inside Vectorscan's scan, where the caller's condition
+handlers and restarts cannot be reached directly, so what it raises is
+passed on once the scan has returned:</p><ul><li><p>an error stops the scan and is re-raised as it was, with its class;</p></li>
+<li><p>warnings and messages do not stop it, and are signaled again, in the
+order they were raised, so <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings()</a></code>,
+<code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">withCallingHandlers()</a></code> and the like around the scan see them, after
+the scan rather than while it runs;</p></li>
+<li><p>an interrupt, or a restart such as <code>invokeRestart("abort")</code>, stops the
+scan and is signaled as a condition of class <code>vectorscan_interrupt</code>,
+which inherits from <code>interrupt</code>; unhandled, it returns to the top level
+as an interrupt does.</p></li>
+</ul><p>Other conditions (from <code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">signalCondition()</a></code>) and restarts set up around
+the scan are not seen from inside the callback.</p>
     </div>
 
     <div class="section level2">
@@ -85,9 +111,12 @@ number of callback invocations, invisibly.</p>
 <span class="r-in"><span>  <span class="va">db</span> <span class="op">&lt;-</span> <span class="fu"><a href="hs_database.html">hs_database</a></span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="hs_compile.html">hs_compile</a></span><span class="op">(</span><span class="va">db</span>, <span class="st">"foo"</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu">hs_scan</span><span class="op">(</span><span class="va">db</span>, <span class="st">"foo"</span><span class="op">)</span></span></span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span>  <span class="co"># Stop at the first match</span></span></span>
+<span class="r-in"><span>  <span class="fu">hs_scan</span><span class="op">(</span><span class="va">db</span>, <span class="st">"foo foo"</span>, callback <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">id</span>, <span class="va">from</span>, <span class="va">to</span>, <span class="va">flags</span>, <span class="va">context</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>    <span class="cn">TRUE</span></span></span>
+<span class="r-in"><span>  <span class="op">}</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   id from to flags</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  0   NA  3     0</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -13,8 +13,13 @@ hs_database(mode = HS_MODE_BLOCK, platform = NULL)
 
 - mode:
 
-  One compile mode, such as `HS_MODE_BLOCK`, `HS_MODE_STREAM`, or
-  `HS_MODE_VECTORED`.
+  The compile mode: exactly one of `HS_MODE_BLOCK`, `HS_MODE_STREAM` or
+  `HS_MODE_VECTORED`. A stream-mode database whose patterns use
+  [HS_FLAG_SOM_LEFTMOST](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md)
+  also needs a start-of-match horizon, one of the
+  `HS_MODE_SOM_HORIZON_*` constants OR-ed in with
+  [`bitwOr()`](https://rdrr.io/r/base/bitwise.html) (see
+  [vectorscan-constants](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md)).
 
 - platform:
 

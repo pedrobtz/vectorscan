@@ -21,6 +21,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/parsing-logs.html">Parsing logs</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Benchmarking vectorscan against R's regex engines</a></li>
+    <li><a class="dropdown-item" href="../articles/installation.html">Install and build from source</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -58,22 +59,63 @@
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
 <dd><p>A raw vector, character vector, or list of raw vectors/strings.
-Strings are scanned and checked as in <code><a href="hs_scan.html">hs_scan()</a></code>.</p></dd>
+Strings are scanned and checked as in <code><a href="hs_scan.html">hs_scan()</a></code>. Zero blocks
+(<code><a href="https://rdrr.io/r/base/character.html" class="external-link">character()</a></code>, <code><a href="https://rdrr.io/r/base/list.html" class="external-link">list()</a></code>) are scanned as empty input.</p></dd>
 
 
 <dt id="arg-callback">callback<a class="anchor" aria-label="anchor" href="#arg-callback"></a></dt>
 <dd><p>Optional function called as
-<code>callback(id, from, to, flags, context)</code>. Return <code>TRUE</code> to stop scanning.</p></dd>
+<code>callback(id, from, to, flags, context)</code> for each match. Return <code>TRUE</code>
+(a single <code>TRUE</code>) to stop scanning; any other value, <code>NULL</code>, <code>NA</code> and
+<code>1</code> included, continues. See "Callbacks".</p></dd>
 
 
 <dt id="arg-context">context<a class="anchor" aria-label="anchor" href="#arg-context"></a></dt>
-<dd><p>Optional object passed to <code>callback</code>.</p></dd>
+<dd><p>Optional object passed to <code>callback</code> as it is, never
+evaluated: a symbol or a call arrives as itself.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A data frame of matches when <code>callback</code> is <code>NULL</code>; otherwise the
-number of callback invocations, invisibly.</p>
+    <p>The same as <code><a href="hs_scan.html">hs_scan()</a></code>; offsets count from the start of the
+first block, as if the blocks were concatenated.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="repeated-matches">Repeated matches<a class="anchor" aria-label="anchor" href="#repeated-matches"></a></h2>
+
+
+<p>Vectorscan can report a match more than once in vectored mode where block
+mode reports it once (#60, upstream VectorCamp/vectorscan#452). It
+happens when the match ends at the end of a block, or one byte before a
+final newline, and the pattern can also end there through <code>$</code>, <code>\z</code>,
+<code>\Z</code>, <code>\b</code> or <code>\B</code>: <code>c|c$</code> on <code>"c"</code>, or <code>e$</code> with <a href="vectorscan-constants.html">HS_FLAG_MULTILINE</a> on
+<code>"e\n"</code>, for example. The copies have the same <code>id</code> and <code>to</code>. The
+package passes each one on as Vectorscan reports it, to a callback as
+well as in the data frame.</p>
+<p>To get block mode's matches, use
+<code>m &lt;- m[order(m$from), ]; m[!duplicated(m[c("id", "to")]), ]</code>. The sort
+matters only under <a href="vectorscan-constants.html">HS_FLAG_SOM_LEFTMOST</a>, where the copies can have
+different starts and the smaller is block mode's. Patterns that share an
+id can make block mode itself report an <code>id</code> and <code>to</code> twice, and the
+recipe drops those too.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="callbacks">Callbacks<a class="anchor" aria-label="anchor" href="#callbacks"></a></h2>
+
+
+<p>The callback runs inside Vectorscan's scan, where the caller's condition
+handlers and restarts cannot be reached directly, so what it raises is
+passed on once the scan has returned:</p><ul><li><p>an error stops the scan and is re-raised as it was, with its class;</p></li>
+<li><p>warnings and messages do not stop it, and are signaled again, in the
+order they were raised, so <code><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings()</a></code>,
+<code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">withCallingHandlers()</a></code> and the like around the scan see them, after
+the scan rather than while it runs;</p></li>
+<li><p>an interrupt, or a restart such as <code>invokeRestart("abort")</code>, stops the
+scan and is signaled as a condition of class <code>vectorscan_interrupt</code>,
+which inherits from <code>interrupt</code>; unhandled, it returns to the top level
+as an interrupt does.</p></li>
+</ul><p>Other conditions (from <code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">signalCondition()</a></code>) and restarts set up around
+the scan are not seen from inside the callback.</p>
     </div>
 
     <div class="section level2">

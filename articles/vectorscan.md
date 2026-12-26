@@ -8,8 +8,9 @@ library(vectorscan)
 We take four lines of a log and ask which of them match a set of rules,
 what matched and where, and how to turn a line into columns. The
 patterns are compiled by
-[Vectorscan](https://github.com/VectorCamp/vectorscan) into one
-database, so each string is read once however many rules there are.
+[Vectorscan](https://github.com/VectorCamp/vectorscan), the portable
+fork of Intel’s Hyperscan, into one database, so each string is read
+once however many rules there are.
 
 ## Which lines match?
 
@@ -59,7 +60,8 @@ hs_count(rules, log, per_pattern = TRUE)
 
 [`hs_match()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
 returns one row per match: the element of `log` it was found in
-(`input`), the rule, its offsets and the text.
+(`input`), the rule’s number counting from zero (`id`) and its name, the
+offsets and the text.
 
 ``` r
 
@@ -116,7 +118,11 @@ The calls above compiled `rules` every time.
 makes a **database** that you can keep and pass in place of the
 patterns. Ask for `"som_leftmost"` (start of match) if you want `from`
 and the matched text back, because Vectorscan records only where a match
-ends unless told otherwise.
+ends unless told otherwise. Given patterns, as above,
+[`hs_match()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
+and
+[`hs_extract()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
+ask for it themselves.
 
 ``` r
 
@@ -172,11 +178,11 @@ types, as in
 
 ## The low-level interface
 
-The functions above are built on a binding of the Hyperscan C API, for
-when you need streams, callbacks or control over ids and flags. You make
-a database for one mode, compile into it, and scan one piece of input.
-The result has one row per match, with `from` `NA` for a pattern
-compiled without `HS_FLAG_SOM_LEFTMOST`:
+The functions above are built on a binding of Vectorscan’s C API, which
+is Hyperscan’s, for when you need streams, callbacks or control over ids
+and flags. You make a database for one mode, compile into it, and scan
+one piece of input. The result has one row per match, with `from` `NA`
+for a pattern compiled without `HS_FLAG_SOM_LEFTMOST`:
 
 ``` r
 
@@ -239,5 +245,12 @@ with
   literal patterns, rule tables and flags.
 - [`?hs_ext`](https://pedrobtz.github.io/vectorscan/reference/hs_ext.md):
   minimum lengths, offsets and approximate matching.
+- [`?hs_stream_open`](https://pedrobtz.github.io/vectorscan/reference/hs_stream_open.md)
+  and
+  [`?hs_scan_vector`](https://pedrobtz.github.io/vectorscan/reference/hs_scan_vector.md):
+  streams and vectored input, and the repeated matches they can report.
+- [Install and build from
+  source](https://pedrobtz.github.io/vectorscan/articles/installation.html):
+  build requirements, supported platforms and build options.
 - [Reference](https://pedrobtz.github.io/vectorscan/reference/index.html):
   every function, including serialization and Hyperscan pattern files.

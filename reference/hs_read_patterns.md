@@ -19,7 +19,11 @@ hs_read_patterns(file)
 
   A path or a connection, as for
   [`readLines()`](https://rdrr.io/r/base/readLines.html). The file is
-  read as UTF-8.
+  read as UTF-8, whatever the session's locale, and a leading byte-order
+  mark is dropped. A line that is not valid UTF-8 is an error of class
+  `vectorscan_error_pattern_file`, as is any line that cannot be read;
+  its field `line` is the line number. A path that cannot be read is an
+  error of class `vectorscan_error_file`.
 
 ## Value
 

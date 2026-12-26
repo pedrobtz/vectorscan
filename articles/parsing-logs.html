@@ -35,6 +35,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/parsing-logs.html">Parsing logs</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Benchmarking vectorscan against R's regex engines</a></li>
+    <li><a class="dropdown-item" href="../articles/installation.html">Install and build from source</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -174,10 +175,13 @@ groups with the same name share a column:</p>
 <span><span class="co">#&gt; 3 token expired for user 12   &lt;NA&gt;        &lt;NA&gt;   &lt;NA&gt;</span></span>
 <span><span class="co">#&gt; 4                      &lt;NA&gt;   POST      /login    401</span></span></code></pre></div>
 <p>Vectorscan finds, in one pass, which formats can match each line, so
-PCRE2 runs only there. The result is the same as trying every format on
-every line in order. With 20 formats and a million lines that all match
-the last one (the worst case for trying in order), that takes 1.5 s
-against 4.1 s.</p>
+PCRE2 runs only there. Only formats that Vectorscan reads as PCRE2 does
+are routed this way (ASCII formats without Unicode properties,
+<code>(*UCP)</code>, code point escapes or PCRE2’s newer brace
+quantifiers); the others are tried on every line, so the result is the
+same as trying every format on every line in order. With 20 formats and
+a million lines that all match the last one (the worst case for trying
+in order), that takes 1.5 s against 4.1 s.</p>
 </div>
 <div class="section level2">
 <h2 id="how-fast">How fast<a class="anchor" aria-label="anchor" href="#how-fast"></a>

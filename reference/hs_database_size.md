@@ -16,7 +16,7 @@ hs_database_size(database)
 
 ## Value
 
-Database size in bytes.
+A single number: the size of the compiled database in bytes.
 
 ## Examples
 
