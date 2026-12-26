@@ -13,7 +13,7 @@ hs_load(path)
 }
 \value{
 A compiled \code{hs_database} object, without expressions or pattern
-names: its matches are labelled by id.
+names: its matches are labeled by id.
 }
 \description{
 Reads files written by \code{\link[=hs_save]{hs_save()}}, and also plain Vectorscan or Hyperscan
@@ -31,7 +31,7 @@ if (hs_available()) {
   path <- tempfile()
   hs_save(hs_compile(c(greeting = "hel+o", number = "[0-9]+")), path)
   db <- hs_load(path)
-  # The names are not saved: matches are labelled by id.
+  # The names are not saved: matches are labeled by id.
   hs_match(db, "hello 42")
   unlink(path)
 }

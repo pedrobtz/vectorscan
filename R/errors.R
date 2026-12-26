@@ -55,8 +55,8 @@
 #'
 #' An error raised inside a match callback is not wrapped: the scan stops
 #' and the callback's own condition is re-raised, with its class and
-#' message. Its warnings and messages are signalled again after the scan.
-#' An interrupt or a restart out of a callback is signalled as
+#' message. Its warnings and messages are signaled again after the scan.
+#' An interrupt or a restart out of a callback is signaled as
 #' `vectorscan_interrupt`, which inherits from `interrupt` and is not a
 #' `vectorscan_error` (see the Callbacks section of [hs_scan()]).
 #'

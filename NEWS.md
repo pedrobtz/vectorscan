@@ -38,7 +38,7 @@ developed.
   `vectorscan_error_compile`, with fields `offset` and `reason`. A build
   without PCRE2 raises `vectorscan_error_unavailable`. Running out of
   memory while collecting matches raises `vectorscan_error_nomem`. An
-  interrupt or a restart that leaves a callback is signalled as
+  interrupt or a restart that leaves a callback is signaled as
   `vectorscan_interrupt`, which inherits from `interrupt`, instead of as a
   generic error (#80).
 - `hs_save()`, `hs_load()` and `hs_read_patterns()` raise
@@ -94,7 +94,7 @@ developed.
   `\B` (upstream VectorCamp/vectorscan#452). The package passes the copies
   on as Vectorscan reports them, to callbacks too, and the sections give a
   recipe for block mode's rows (#60).
-- Warnings and messages raised by a callback are signalled again, in
+- Warnings and messages raised by a callback are signaled again, in
   order, after the scan. `suppressWarnings()`, `withCallingHandlers()` and
   similar wrappers around the scan now see them; before, the caller's
   handlers missed them (#103).

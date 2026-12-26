@@ -64,8 +64,8 @@ read; the field \code{line} is its line number.
 
 An error raised inside a match callback is not wrapped: the scan stops
 and the callback's own condition is re-raised, with its class and
-message. Its warnings and messages are signalled again after the scan.
-An interrupt or a restart out of a callback is signalled as
+message. Its warnings and messages are signaled again after the scan.
+An interrupt or a restart out of a callback is signaled as
 \code{vectorscan_interrupt}, which inherits from \code{interrupt} and is not a
 \code{vectorscan_error} (see the Callbacks section of \code{\link[=hs_scan]{hs_scan()}}).
 }

@@ -3,9 +3,9 @@
 # handlers and restarts. It calls `callback(id, from, to, flags, context)`
 # with `context` as a value (#77), and stops the scan only when the callback
 # returns a single TRUE (#84). What the callback raises is kept in its
-# state, to be re-signalled once the scan has returned (finish_callback()):
+# state, to be re-signaled once the scan has returned (finish_callback()):
 # an error stops the scan and is re-raised as it is; warnings and messages
-# are muffled here and signalled again, in order, to the caller's handlers
+# are muffled here and signaled again, in order, to the caller's handlers
 # (#103).
 make_match_callback <- function(callback, database, context) {
   if (is.null(callback)) {
@@ -73,7 +73,7 @@ resignal_callback_conditions <- function(state) {
 # Raised from C (finish_scan() in src/vectorscan.c) when the callback left
 # the scan other than by returning: an interrupt, or a restart such as
 # "abort". Vectorscan has stopped and freed what it used; what the callback
-# raised is re-signalled, then a condition of class `interrupt`, which the
+# raised is re-signaled, then a condition of class `interrupt`, which the
 # caller's interrupt handlers see. Unhandled, it returns to the top level
 # as an interrupt does (#80).
 signal_callback_exit <- function(callback) {
@@ -143,12 +143,12 @@ as_match_data_frame <- function(matches, database) {
 #' passed on once the scan has returned:
 #'
 #' * an error stops the scan and is re-raised as it was, with its class;
-#' * warnings and messages do not stop it, and are signalled again, in the
+#' * warnings and messages do not stop it, and are signaled again, in the
 #'   order they were raised, so `suppressWarnings()`,
 #'   `withCallingHandlers()` and the like around the scan see them, after
 #'   the scan rather than while it runs;
 #' * an interrupt, or a restart such as `invokeRestart("abort")`, stops the
-#'   scan and is signalled as a condition of class `vectorscan_interrupt`,
+#'   scan and is signaled as a condition of class `vectorscan_interrupt`,
 #'   which inherits from `interrupt`; unhandled, it returns to the top level
 #'   as an interrupt does.
 #'

@@ -202,14 +202,14 @@ hs_save <- function(database, path) {
 #'   `VSCANRDB` file with a damaged header, gives an error of class
 #'   `vectorscan_error_file`.
 #' @return A compiled `hs_database` object, without expressions or pattern
-#'   names: its matches are labelled by id.
+#'   names: its matches are labeled by id.
 #' @export
 #' @examples
 #' if (hs_available()) {
 #'   path <- tempfile()
 #'   hs_save(hs_compile(c(greeting = "hel+o", number = "[0-9]+")), path)
 #'   db <- hs_load(path)
-#'   # The names are not saved: matches are labelled by id.
+#'   # The names are not saved: matches are labeled by id.
 #'   hs_match(db, "hello 42")
 #'   unlink(path)
 #' }
@@ -299,7 +299,7 @@ check_path <- function(path) {
 
 # `expr`, which opens `path` to read or write, with its failure as an error
 # of class vectorscan_error_file naming the path (#80). The warning that
-# says why comes first, and is kept for the message rather than signalled;
+# says why comes first, and is kept for the message rather than signaled;
 # letting the warning unwind would leave the connection R is opening behind.
 with_file_errors <- function(expr, path, what) {
   reason <- NULL

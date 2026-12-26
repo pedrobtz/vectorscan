@@ -41,12 +41,12 @@ handlers and restarts cannot be reached directly, so what it raises is
 passed on once the scan has returned:
 \itemize{
 \item an error stops the scan and is re-raised as it was, with its class;
-\item warnings and messages do not stop it, and are signalled again, in the
+\item warnings and messages do not stop it, and are signaled again, in the
 order they were raised, so \code{suppressWarnings()},
 \code{withCallingHandlers()} and the like around the scan see them, after
 the scan rather than while it runs;
 \item an interrupt, or a restart such as \code{invokeRestart("abort")}, stops the
-scan and is signalled as a condition of class \code{vectorscan_interrupt},
+scan and is signaled as a condition of class \code{vectorscan_interrupt},
 which inherits from \code{interrupt}; unhandled, it returns to the top level
 as an interrupt does.
 }
