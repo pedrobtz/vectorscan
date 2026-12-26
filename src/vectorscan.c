@@ -628,9 +628,12 @@ SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   R_xlen_t n = XLENGTH(data);
 
-  /* R_alloc(): reclaimed by R on every exit, an error included. */
-  const char **blocks = (const char **)R_alloc(n, sizeof(const char *));
-  unsigned int *lengths = (unsigned int *)R_alloc(n, sizeof(unsigned int));
+  /* R_alloc(): reclaimed by R on every exit, an error included. At least
+     one slot: R_alloc(0) is NULL, which Vectorscan refuses, where zero
+     blocks are empty input (#91). */
+  size_t slots = n > 0 ? (size_t)n : 1;
+  const char **blocks = (const char **)R_alloc(slots, sizeof(const char *));
+  unsigned int *lengths = (unsigned int *)R_alloc(slots, sizeof(unsigned int));
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP block = VECTOR_ELT(data, i);
     blocks[i] = (const char *)RAW(block);

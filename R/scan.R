@@ -197,7 +197,8 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #'
 #' @inheritParams hs_scan
 #' @param data A raw vector, character vector, or list of raw vectors/strings.
-#'   Strings are scanned and checked as in [hs_scan()].
+#'   Strings are scanned and checked as in [hs_scan()]. Zero blocks
+#'   (`character()`, `list()`) are scanned as empty input.
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
 #' @inheritSection hs_scan Callbacks
