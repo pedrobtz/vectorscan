@@ -107,9 +107,10 @@ test_that("native errors carry a class per Vectorscan error", {
 })
 
 test_that("HS_FLAG_*, HS_MODE_* and HS_EXT_FLAG_* match the bundled headers", {
-  # The oracle is the vendored hs_compile.h itself. It is in the source tree
-  # only, so this runs under devtools::test() and the coverage job, not in an
-  # installed package's R CMD check.
+  # The oracle is the vendored hs_compile.h itself, which also catches a
+  # constant upstream adds. It is in the source tree only, so this runs
+  # under devtools::test(); the next test checks the compiled header on
+  # every CI leg.
   header <- test_path("../../src/vendor/vectorscan/src/hs_compile.h")
   skip_if_not(file.exists(header), "the vendored hs_compile.h is not here")
 
@@ -148,6 +149,25 @@ test_that("HS_FLAG_*, HS_MODE_* and HS_EXT_FLAG_* match the bundled headers", {
     expect_identical(
       as.numeric(get(nm, envir = ns)),
       header_values[[nm]],
+      label = nm
+    )
+  }
+})
+
+test_that("HS_* constants match the hs_compile.h the package was built with", {
+  skip_if_not(hs_available())
+
+  # The values the C compiler saw, so this holds on every build: bundled,
+  # system libhs, any platform.
+  compiled <- .Call(vctrsn_hs_header_constants)
+  ns <- asNamespace("vectorscan")
+  ours <- ls(ns, pattern = "^HS_(FLAG|MODE|EXT_FLAG)_", all.names = TRUE)
+
+  expect_setequal(names(compiled), setdiff(ours, "HS_FLAG_NONE"))
+  for (nm in names(compiled)) {
+    expect_identical(
+      as.numeric(get(nm, envir = ns)),
+      compiled[[nm]],
       label = nm
     )
   }

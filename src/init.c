@@ -34,6 +34,7 @@ SEXP vctrsn_hs_database_size(SEXP database_xptr);
 SEXP vctrsn_hs_serialize(SEXP database_xptr);
 SEXP vctrsn_hs_deserialize(SEXP bytes);
 SEXP vctrsn_hs_version(void);
+SEXP vctrsn_hs_header_constants(void);
 SEXP vctrsn_hs_stream_size(SEXP database_xptr);
 SEXP vctrsn_pcre2_info(void);
 SEXP vctrsn_pcre2_compile(SEXP pattern, SEXP use_jit);
@@ -59,6 +60,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"vctrsn_hs_deserialize", (DL_FUNC)&vctrsn_hs_deserialize, 1},
     {"vctrsn_hs_scan_many", (DL_FUNC)&vctrsn_hs_scan_many, 4},
     {"vctrsn_hs_version", (DL_FUNC)&vctrsn_hs_version, 0},
+    {"vctrsn_hs_header_constants", (DL_FUNC)&vctrsn_hs_header_constants, 0},
     {"vctrsn_hs_stream_size", (DL_FUNC)&vctrsn_hs_stream_size, 1},
     {"vctrsn_pcre2_info", (DL_FUNC)&vctrsn_pcre2_info, 0},
     {"vctrsn_pcre2_compile", (DL_FUNC)&vctrsn_pcre2_compile, 2},

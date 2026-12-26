@@ -25,6 +25,8 @@ SEXP vctrsn_hs_available(void) { return Rf_ScalarLogical(FALSE); }
 
 SEXP vctrsn_hs_version(void) { return Rf_ScalarString(NA_STRING); }
 
+SEXP vctrsn_hs_header_constants(void) { return unavailable(); }
+
 SEXP vctrsn_hs_stream_size(SEXP database_xptr) { return unavailable(); }
 
 SEXP vctrsn_hs_compile(SEXP expressions,
@@ -650,6 +652,49 @@ SEXP vctrsn_hs_deserialize(SEXP bytes) {
 }
 
 SEXP vctrsn_hs_version(void) { return Rf_mkString(hs_version()); }
+
+/* The HS_FLAG_*, HS_MODE_* and HS_EXT_FLAG_* values of the hs_compile.h this
+   file was compiled against, by name, for the test that holds R's copies in
+   R/constants.R to them. */
+SEXP vctrsn_hs_header_constants(void) {
+  static const struct {
+    const char *name;
+    double value;
+  } constants[] = {
+      {"HS_FLAG_CASELESS", HS_FLAG_CASELESS},
+      {"HS_FLAG_DOTALL", HS_FLAG_DOTALL},
+      {"HS_FLAG_MULTILINE", HS_FLAG_MULTILINE},
+      {"HS_FLAG_SINGLEMATCH", HS_FLAG_SINGLEMATCH},
+      {"HS_FLAG_ALLOWEMPTY", HS_FLAG_ALLOWEMPTY},
+      {"HS_FLAG_UTF8", HS_FLAG_UTF8},
+      {"HS_FLAG_UCP", HS_FLAG_UCP},
+      {"HS_FLAG_PREFILTER", HS_FLAG_PREFILTER},
+      {"HS_FLAG_SOM_LEFTMOST", HS_FLAG_SOM_LEFTMOST},
+      {"HS_FLAG_COMBINATION", HS_FLAG_COMBINATION},
+      {"HS_FLAG_QUIET", HS_FLAG_QUIET},
+      {"HS_MODE_BLOCK", HS_MODE_BLOCK},
+      {"HS_MODE_STREAM", HS_MODE_STREAM},
+      {"HS_MODE_VECTORED", HS_MODE_VECTORED},
+      {"HS_MODE_SOM_HORIZON_LARGE", HS_MODE_SOM_HORIZON_LARGE},
+      {"HS_MODE_SOM_HORIZON_MEDIUM", HS_MODE_SOM_HORIZON_MEDIUM},
+      {"HS_MODE_SOM_HORIZON_SMALL", HS_MODE_SOM_HORIZON_SMALL},
+      {"HS_EXT_FLAG_MIN_OFFSET", (double)HS_EXT_FLAG_MIN_OFFSET},
+      {"HS_EXT_FLAG_MAX_OFFSET", (double)HS_EXT_FLAG_MAX_OFFSET},
+      {"HS_EXT_FLAG_MIN_LENGTH", (double)HS_EXT_FLAG_MIN_LENGTH},
+      {"HS_EXT_FLAG_EDIT_DISTANCE", (double)HS_EXT_FLAG_EDIT_DISTANCE},
+      {"HS_EXT_FLAG_HAMMING_DISTANCE", (double)HS_EXT_FLAG_HAMMING_DISTANCE},
+  };
+  R_xlen_t n = (R_xlen_t)(sizeof(constants) / sizeof(constants[0]));
+  SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
+  SEXP names = PROTECT(Rf_allocVector(STRSXP, n));
+  for (R_xlen_t i = 0; i < n; i++) {
+    REAL(out)[i] = constants[i].value;
+    SET_STRING_ELT(names, i, Rf_mkChar(constants[i].name));
+  }
+  Rf_setAttrib(out, R_NamesSymbol, names);
+  UNPROTECT(2);
+  return out;
+}
 
 /* Bytes of stream state each open stream of this database needs. */
 SEXP vctrsn_hs_stream_size(SEXP database_xptr) {
