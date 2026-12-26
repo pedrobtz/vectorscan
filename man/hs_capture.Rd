@@ -25,13 +25,22 @@ name, matched by name.}
 match limit and depth limit per element (see "Untrusted input"). \code{NULL}
 keeps PCRE2's defaults.}
 
-\item{jit}{For \code{hs_capture_compile()}: use PCRE2's just-in-time compiler
-when available. \code{FALSE} runs PCRE2's interpreter, which is slower but
-gives the same results.}
+\item{jit}{\code{TRUE} or \code{FALSE}. For \code{hs_capture_compile()}: use PCRE2's
+just-in-time compiler when available. \code{FALSE} runs PCRE2's interpreter,
+which is slower but gives the same results.}
 }
 \value{
-A data frame with \code{length(x)} rows and one column per capture
-group, plus a \code{pattern} column first for several formats.
+\code{hs_capture()}: a data frame with \code{length(x)} rows and one column
+per capture group, plus a \code{pattern} column first for several formats. A
+single pattern without capture groups gives a data frame with no rows
+and no columns, as \code{\link[utils:strcapture]{utils::strcapture()}} does; several formats always
+give \code{length(x)} rows.
+
+\code{hs_capture_compile()}: an object of class \code{hs_capture_pattern} for a
+single pattern, or \code{hs_capture_rules} for several formats, to pass to
+\code{hs_capture()} as \code{pattern}. It holds native pointers, so it cannot be
+saved and restored: one restored by \code{\link[=readRDS]{readRDS()}} prints as invalid and
+fails with an error of class \code{vectorscan_error_invalid_handle}.
 }
 \description{
 \code{hs_capture()} matches a regular expression with capture groups against
@@ -55,31 +64,48 @@ and so on); without it every column is character.
 
 \code{pattern} can also be a character vector of formats, typically named, for
 input that mixes them (log lines from several services, say). Each element
-is captured by the first format, in order, that matches it. The result
-gains a first column, \code{pattern}, with the name of that format (or the
-expression, for an unnamed one), and has one column per group name across
-all formats: groups with the same name share a column, and a format that
-lacks a group leaves it \code{NA}.
+is captured by the first format, in order, that matches it. An element
+that hits \code{match_limit} or \code{depth_limit} on a format stops there, since
+whether that format matches is unknown: it gets an \code{NA} row, with
+\code{pattern} \code{NA}, and counts towards the warning (see "Untrusted input").
+The result gains a first column, \code{pattern}, with the name of that format
+(or the expression, for an unnamed one), and has one column per group
+name across all formats: groups with the same name share a column, and a
+format that lacks a group leaves it \code{NA}. Within one format, groups that
+share a name (with \code{(?J)}) fill one column from the first of them that
+took part in the match, as PCRE2 itself reads such a name. An unnamed
+group is called \verb{V<k>} after its number, or \verb{V<k>.1} (as
+\code{\link[=make.unique]{make.unique()}} would have it) if its format names another group \verb{V<k>}.
 
 Formats are routed with Vectorscan: one pass over \code{x} finds, for each
-element, the formats that can match it (Vectorscan's prefilter mode, which
-never misses a match), and PCRE2 then runs only there. The result is the
-same as trying every format on every element in order, but with many
-formats it is several times faster. A format Vectorscan cannot compile
-even in prefilter mode (PCRE2's branch reset \verb{(?|...)}, for example) is
-simply tried on every element that is still unmatched.
+element, the formats that can match it (Vectorscan's prefilter mode), and
+PCRE2 then runs only there; with many formats that is several times
+faster. Vectorscan's parser and Unicode tables are not PCRE2's, so only
+formats the two read alike are routed: formats in ASCII that use no
+Unicode property (\verb{\\p}, \verb{\\P}), no \verb{(*UCP)}, no code point escape
+(\verb{\\x\{...\}}, \verb{\\o\{...\}}, \verb{\\N\{...\}}) and no brace other than the
+quantifiers \code{{n}}, \verb{\{n,\}} and \verb{\{n,m\}} (PCRE2 10.43 and later also read
+\verb{\{,n\}} and spaces inside braces as quantifiers). Every other format, and
+any that Vectorscan cannot compile even in prefilter mode (PCRE2's branch
+reset \verb{(?|...)}, for example), is tried with PCRE2 on every element that
+is still unmatched. Either way, the result is that of trying every format
+on every element in order.
 }
 
 \section{Untrusted input}{
 
 Some patterns can take exponential time on some inputs (nested
 quantifiers such as \verb{(a+)+$}, for example). \code{match_limit} bounds the work
-PCRE2 may do per element, and \code{depth_limit} its backtracking memory (in the
+PCRE2 may do per element, and \code{depth_limit} its backtracking depth (in the
 interpreter; the just-in-time compiled code has its own fixed stack, and an
 element that exhausts it is retried in the interpreter). An element that
-hits a limit gives an \code{NA} row and counts towards the warning, so one
-pathological line cannot stall or abort a scan. Both default to PCRE2's
-own defaults (a match limit of 10,000,000).
+hits a limit gives an \code{NA} row and counts towards the warning, so a
+pathological line that runs into either limit costs that line, not the
+scan. Both default to PCRE2's own defaults (a match limit of 10,000,000).
+They do not bound the memory PCRE2 takes for its backtracking frames: a
+deeply nested match on a long element can use hundreds of megabytes under
+the default \code{depth_limit}, and if R cannot allocate them the call fails.
+Set \code{depth_limit} lower for such input.
 
 Elements that do not match, and \code{NA} elements, give a row of \code{NA}. A group
 that does not take part in the match (an optional group, or a branch not
@@ -89,8 +115,10 @@ taken) is \code{NA}, where \code{utils::strcapture()} gives \code{""}.
 \section{Encodings and invalid UTF-8}{
 
 Elements are matched as UTF-8: latin1 and other native strings are
-translated first, and strings marked \code{"bytes"} are taken as their bytes.
-Every element must be valid UTF-8, as \code{\link[=validUTF8]{validUTF8()}} has it, with one
+translated first, and strings marked \code{"bytes"} are taken as their bytes,
+as are native strings that the session's locale cannot translate (any
+non-ASCII string in the C locale, for example). The pattern must not be
+marked \code{"bytes"}. Every element must be valid UTF-8, as \code{\link[=validUTF8]{validUTF8()}} has it, with one
 pattern or several: otherwise the call fails, before anything is matched,
 with an error of class \code{vectorscan_error_invalid_utf8} whose \code{index} field
 lists the invalid elements (see \link{vectorscan-errors}). To capture the rest,
