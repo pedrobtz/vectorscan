@@ -83,9 +83,19 @@ own defaults (a match limit of 10,000,000).
 
 Elements that do not match, and \code{NA} elements, give a row of \code{NA}. A group
 that does not take part in the match (an optional group, or a branch not
-taken) is \code{NA}, where \code{utils::strcapture()} gives \code{""}. An element PCRE2
-cannot match at all (for example invalid UTF-8) also gives an \code{NA} row, and
-\code{hs_capture()} warns once with the number of such elements.
+taken) is \code{NA}, where \code{utils::strcapture()} gives \code{""}.
+}
+
+\section{Encodings and invalid UTF-8}{
+
+Elements are matched as UTF-8: latin1 and other native strings are
+translated first, and strings marked \code{"bytes"} are taken as their bytes.
+Every element must be valid UTF-8, as \code{\link[=validUTF8]{validUTF8()}} has it, with one
+pattern or several: otherwise the call fails, before anything is matched,
+with an error of class \code{vectorscan_error_invalid_utf8} whose \code{index} field
+lists the invalid elements (see \link{vectorscan-errors}). To capture the rest,
+make them \code{NA} (\code{x[!validUTF8(x)] <- NA}) or repair them
+(\code{iconv(x, "UTF-8", "UTF-8", sub = "byte")}).
 }
 
 \examples{

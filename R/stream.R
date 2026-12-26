@@ -52,7 +52,8 @@ check_stream <- function(stream) {
 #' Scan a stream chunk
 #'
 #' @param stream An open `hs_stream`.
-#' @param data A raw vector or string.
+#' @param data A raw vector or string, scanned and checked as in
+#'   [hs_scan()].
 #' @param callback Optional function called as
 #'   `callback(id, from, to, flags, context)`. Return `TRUE` to stop scanning.
 #' @param context Optional object passed to `callback`.
@@ -69,7 +70,7 @@ hs_stream_scan <- function(stream, data, callback = NULL, context = NULL) {
     vctrsn_hs_stream_scan,
     stream$ptr,
     database$scratch,
-    as_hs_raw(data),
+    as_hs_raw(data, check = utf8_check(database)),
     callback %||% NULL,
     context
   )

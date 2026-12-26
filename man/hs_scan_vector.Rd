@@ -9,7 +9,8 @@ hs_scan_vector(database, data, callback = NULL, context = NULL)
 \arguments{
 \item{database}{A compiled block-mode \code{hs_database}.}
 
-\item{data}{A raw vector, character vector, or list of raw vectors/strings.}
+\item{data}{A raw vector, character vector, or list of raw vectors/strings.
+Strings are scanned and checked as in \code{\link[=hs_scan]{hs_scan()}}.}
 
 \item{callback}{Optional function called as
 \code{callback(id, from, to, flags, context)}. Return \code{TRUE} to stop scanning.}

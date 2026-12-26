@@ -70,7 +70,11 @@ as_match_data_frame <- function(matches, database) {
 #' Scan one block of data
 #'
 #' @param database A compiled block-mode `hs_database`.
-#' @param data A raw vector or string.
+#' @param data A raw vector or string. A string is scanned as its UTF-8
+#'   bytes (a `"bytes"` string as its bytes); when a pattern has
+#'   [HS_FLAG_UTF8], invalid UTF-8 in it is an error of class
+#'   `vectorscan_error_invalid_utf8`, as for the [verbs][hs_verbs]. A raw
+#'   vector is scanned as it is, unchecked.
 #' @param callback Optional function called as
 #'   `callback(id, from, to, flags, context)`. Return `TRUE` to stop scanning.
 #' @param context Optional object passed to `callback`.
@@ -95,7 +99,7 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
     vctrsn_hs_scan,
     database$ptr,
     database$scratch,
-    as_hs_raw(data),
+    as_hs_raw(data, check = utf8_check(database)),
     callback %||% NULL,
     context
   )
@@ -112,6 +116,7 @@ hs_scan <- function(database, data, callback = NULL, context = NULL) {
 #'
 #' @inheritParams hs_scan
 #' @param data A raw vector, character vector, or list of raw vectors/strings.
+#'   Strings are scanned and checked as in [hs_scan()].
 #' @return A data frame of matches when `callback` is `NULL`; otherwise the
 #'   number of callback invocations, invisibly.
 #' @export
@@ -133,7 +138,7 @@ hs_scan_vector <- function(database, data, callback = NULL, context = NULL) {
     vctrsn_hs_scan_vector,
     database$ptr,
     database$scratch,
-    as_hs_raw_list(data),
+    as_hs_raw_list(data, check = utf8_check(database)),
     callback %||% NULL,
     context
   )

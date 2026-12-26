@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "vectorscan.h"
+
 #ifndef HAVE_HS
 
 /* Raised by stop_unavailable() (R/errors.R), so that the error carries the
@@ -84,9 +86,12 @@ SEXP vctrsn_hs_deserialize(SEXP bytes) { return unavailable(); }
 SEXP vctrsn_hs_scan_many(SEXP database_xptr,
                          SEXP scratch_xptr,
                          SEXP x,
-                         SEXP first_only) {
+                         SEXP first_only,
+                         SEXP check) {
   return unavailable();
 }
+
+SEXP vctrsn_test_matches(SEXP fail_next) { return Rf_ScalarInteger(0); }
 
 #else
 
@@ -99,16 +104,34 @@ typedef struct {
   int closed;
 } vctrsn_stream_t;
 
+/* Matches collected by a scan without a callback.
+
+   The buffers grow inside the match handler, where an R error would
+   longjmp through Vectorscan's frames, so they are malloc()ed and a failed
+   growth sets `failed` and stops the scan instead (#29). They belong to an
+   external pointer made before the scan (matches_owner()), so an R error
+   raised while they exist (the result's allocation, an interrupt) leaves
+   them to its finalizer instead of leaking them (#56). */
 typedef struct {
-  int collect;
-  SEXP callback;
-  SEXP context;
-  unsigned int *ids;
+  int with_inputs;
+  int with_flags;
+  int input;
+  int first_only;
+  int failed;
+  int *inputs;
+  int *ids;
   double *from;
   double *to;
-  unsigned int *flags;
+  int *flags;
   R_xlen_t count;
   R_xlen_t capacity;
+} vctrsn_matches_t;
+
+typedef struct {
+  SEXP callback;
+  SEXP context;
+  vctrsn_matches_t *matches; /* NULL when there is a callback */
+  R_xlen_t count;
   int callback_error;
 } vctrsn_scan_context_t;
 
@@ -249,17 +272,52 @@ static void fill_ext(SEXP ext, hs_expr_ext_t *out) {
   out->hamming_distance = scalar_uint(get_named(ext, "hamming_distance"));
 }
 
-static SEXP make_compiled_database(hs_database_t *database,
-                                   hs_scratch_t *scratch) {
+/* list(database, scratch) of external pointers with their finalizers and
+   no addresses yet. Made before the native objects exist, so that once
+   they do, every exit, an R error included, leaves them to a finalizer. */
+static void stop_hs_error(hs_error_t hs_err, const char *operation);
+
+static SEXP compiled_database_shell(void) {
   SEXP out = PROTECT(Rf_allocVector(VECSXP, 2));
   SEXP names = PROTECT(Rf_allocVector(STRSXP, 2));
   SET_STRING_ELT(names, 0, Rf_mkChar("database"));
   SET_STRING_ELT(names, 1, Rf_mkChar("scratch"));
   Rf_setAttrib(out, R_NamesSymbol, names);
-  SET_VECTOR_ELT(out, 0, make_external_database(database));
-  SET_VECTOR_ELT(out, 1, make_external_scratch(scratch));
+  SET_VECTOR_ELT(out, 0, make_external_database(NULL));
+  SET_VECTOR_ELT(out, 1, make_external_scratch(NULL));
   UNPROTECT(2);
   return out;
+}
+
+/* Gives the shell its database and a scratch for it. */
+static void fill_compiled_database(SEXP shell, hs_database_t *database) {
+  SEXP database_xptr = VECTOR_ELT(shell, 0);
+  R_SetExternalPtrAddr(database_xptr, database);
+
+  hs_scratch_t *scratch = NULL;
+  hs_error_t hs_err = hs_alloc_scratch(database, &scratch);
+  if (hs_err != HS_SUCCESS) {
+    database_finalizer(database_xptr);
+    stop_hs_error(hs_err, "scratch allocation");
+  }
+  R_SetExternalPtrAddr(VECTOR_ELT(shell, 1), scratch);
+}
+
+/* An external pointer that free()s its address, for memory a Vectorscan
+   call hands back: set its address as soon as the memory exists. */
+static void free_finalizer(SEXP xptr) {
+  void *p = R_ExternalPtrAddr(xptr);
+  if (p != NULL) {
+    R_ClearExternalPtr(xptr);
+    free(p);
+  }
+}
+
+static SEXP free_owner(void) {
+  SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(xptr, free_finalizer, TRUE);
+  UNPROTECT(1);
+  return xptr;
 }
 
 /* Native errors are raised by R functions (R/errors.R), so that they carry
@@ -286,17 +344,131 @@ static void stop_compile_error(int expression, const char *message) {
   UNPROTECT(2);
 }
 
-static void ensure_scan_capacity(vctrsn_scan_context_t *ctx) {
-  if (ctx->count < ctx->capacity) {
-    return;
-  }
+/* Match buffers not yet freed, and a failure to inject once they exist:
+   both for the tests (vctrsn_test_matches()). */
+static int live_matches = 0;
+static int fail_after_matches = 0;
 
-  R_xlen_t capacity = ctx->capacity == 0 ? 16 : ctx->capacity * 2;
-  ctx->ids = R_Realloc(ctx->ids, capacity, unsigned int);
-  ctx->from = R_Realloc(ctx->from, capacity, double);
-  ctx->to = R_Realloc(ctx->to, capacity, double);
-  ctx->flags = R_Realloc(ctx->flags, capacity, unsigned int);
-  ctx->capacity = capacity;
+static void matches_finalizer(SEXP xptr) {
+  vctrsn_matches_t *m = (vctrsn_matches_t *)R_ExternalPtrAddr(xptr);
+  if (m != NULL) {
+    R_ClearExternalPtr(xptr);
+    free(m->inputs);
+    free(m->ids);
+    free(m->from);
+    free(m->to);
+    free(m->flags);
+    free(m);
+    live_matches--;
+  }
+}
+
+/* An external pointer owning a new, empty match buffer. Made before
+   anything is malloc()ed, so that nothing leaks if R cannot allocate it. */
+static SEXP matches_owner(int with_inputs, int with_flags) {
+  SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(xptr, matches_finalizer, TRUE);
+  vctrsn_matches_t *m = (vctrsn_matches_t *)calloc(1, sizeof(*m));
+  if (m == NULL) {
+    Rf_error("Out of memory while collecting Vectorscan matches.");
+  }
+  m->with_inputs = with_inputs;
+  m->with_flags = with_flags;
+  R_SetExternalPtrAddr(xptr, m);
+  live_matches++;
+  UNPROTECT(1);
+  return xptr;
+}
+
+static vctrsn_matches_t *matches_addr(SEXP owner) {
+  return (vctrsn_matches_t *)R_ExternalPtrAddr(owner);
+}
+
+/* The point where the result is allocated, with the buffers live: a test
+   can make it fail, as an allocation failure there would. */
+static void matches_checkpoint(void) {
+  if (fail_after_matches) {
+    fail_after_matches = 0;
+    Rf_error("Injected failure with the match buffers allocated.");
+  }
+}
+
+/* Called from the match handler: no R API here. */
+static int matches_grow(vctrsn_matches_t *m) {
+  if (m->capacity > R_XLEN_T_MAX / 2) {
+    return 0;
+  }
+  R_xlen_t capacity = m->capacity == 0 ? 64 : m->capacity * 2;
+  size_t c = (size_t)capacity;
+  int *ids = realloc(m->ids, c * sizeof(int));
+  if (ids == NULL) return 0;
+  m->ids = ids;
+  double *from = realloc(m->from, c * sizeof(double));
+  if (from == NULL) return 0;
+  m->from = from;
+  double *to = realloc(m->to, c * sizeof(double));
+  if (to == NULL) return 0;
+  m->to = to;
+  if (m->with_inputs) {
+    int *inputs = realloc(m->inputs, c * sizeof(int));
+    if (inputs == NULL) return 0;
+    m->inputs = inputs;
+  }
+  if (m->with_flags) {
+    int *flags = realloc(m->flags, c * sizeof(int));
+    if (flags == NULL) return 0;
+    m->flags = flags;
+  }
+  m->capacity = capacity;
+  return 1;
+}
+
+/* Called from the match handler: no R API here. 0 when the buffers could
+   not grow, with `failed` set. */
+static int matches_add(vctrsn_matches_t *m,
+                       unsigned int id,
+                       unsigned long long from,
+                       unsigned long long to,
+                       unsigned int flags) {
+  if (m->count == m->capacity && !matches_grow(m)) {
+    m->failed = 1;
+    return 0;
+  }
+  R_xlen_t k = m->count++;
+  m->ids[k] = (int)id;
+  m->from[k] = (double)from;
+  m->to[k] = (double)to;
+  if (m->with_inputs) {
+    m->inputs[k] = m->input;
+  }
+  if (m->with_flags) {
+    m->flags[k] = (int)flags;
+  }
+  return 1;
+}
+
+typedef struct {
+  vctrsn_scan_context_t *ctx;
+  unsigned int id;
+  unsigned long long from;
+  unsigned long long to;
+  unsigned int flags;
+  int stop;
+} vctrsn_callback_call_t;
+
+/* Run under R_ToplevelExec(), so that nothing here, the allocations
+   included, can longjmp through Vectorscan's frames. */
+static void run_callback(void *data) {
+  vctrsn_callback_call_t *call = (vctrsn_callback_call_t *)data;
+  SEXP id_s = PROTECT(Rf_ScalarInteger((int)call->id));
+  SEXP from_s = PROTECT(Rf_ScalarReal((double)call->from));
+  SEXP to_s = PROTECT(Rf_ScalarReal((double)call->to));
+  SEXP flags_s = PROTECT(Rf_ScalarInteger((int)call->flags));
+  SEXP expr = PROTECT(Rf_lang6(call->ctx->callback, id_s, from_s, to_s,
+                               flags_s, call->ctx->context));
+  SEXP result = Rf_eval(expr, R_GlobalEnv);
+  call->stop = Rf_asLogical(result) == TRUE;
+  UNPROTECT(5);
 }
 
 static int match_handler(unsigned int id,
@@ -307,84 +479,50 @@ static int match_handler(unsigned int id,
   vctrsn_scan_context_t *ctx = (vctrsn_scan_context_t *)context;
   ctx->count++;
 
-  if (ctx->collect) {
-    ensure_scan_capacity(ctx);
-    R_xlen_t index = ctx->count - 1;
-    ctx->ids[index] = id;
-    ctx->from[index] = (double)from;
-    ctx->to[index] = (double)to;
-    ctx->flags[index] = flags;
-    return 0;
+  if (ctx->matches != NULL) {
+    return matches_add(ctx->matches, id, from, to, flags) ? 0 : 1;
   }
 
-  SEXP id_s = PROTECT(Rf_ScalarInteger((int)id));
-  SEXP from_s = PROTECT(Rf_ScalarReal((double)from));
-  SEXP to_s = PROTECT(Rf_ScalarReal((double)to));
-  SEXP flags_s = PROTECT(Rf_ScalarInteger((int)flags));
-  SEXP call = PROTECT(
-      Rf_lang6(ctx->callback, id_s, from_s, to_s, flags_s, ctx->context));
-
-  int eval_error = 0;
-  SEXP result = R_tryEval(call, R_GlobalEnv, &eval_error);
-  UNPROTECT(5);
-
-  if (eval_error) {
+  vctrsn_callback_call_t call = {ctx, id, from, to, flags, 0};
+  if (!R_ToplevelExec(run_callback, &call)) {
     ctx->callback_error = 1;
     return 1;
   }
-
-  return Rf_asLogical(result) == TRUE;
+  return call.stop;
 }
 
-static vctrsn_scan_context_t make_scan_context(SEXP callback, SEXP context) {
-  vctrsn_scan_context_t ctx;
-  ctx.collect = callback == R_NilValue;
-  ctx.callback = callback;
-  ctx.context = context;
-  ctx.ids = NULL;
-  ctx.from = NULL;
-  ctx.to = NULL;
-  ctx.flags = NULL;
-  ctx.count = 0;
-  ctx.capacity = 0;
-  ctx.callback_error = 0;
-  return ctx;
+/* Starts a scan: with no callback, the external pointer that owns its
+   match buffers (PROTECT it), else R_NilValue. */
+static SEXP scan_begin(vctrsn_scan_context_t *ctx,
+                       SEXP callback,
+                       SEXP context) {
+  memset(ctx, 0, sizeof(*ctx));
+  ctx->callback = callback;
+  ctx->context = context;
+  if (callback != R_NilValue) {
+    return R_NilValue;
+  }
+  SEXP owner = matches_owner(0, 1);
+  ctx->matches = matches_addr(owner);
+  return owner;
 }
 
-static void free_scan_context(vctrsn_scan_context_t *ctx) {
-  if (ctx->ids != NULL) {
-    R_Free(ctx->ids);
-  }
-  if (ctx->from != NULL) {
-    R_Free(ctx->from);
-  }
-  if (ctx->to != NULL) {
-    R_Free(ctx->to);
-  }
-  if (ctx->flags != NULL) {
-    R_Free(ctx->flags);
+static void scan_release(SEXP owner) {
+  if (owner != R_NilValue) {
+    matches_finalizer(owner);
   }
 }
 
-static SEXP scan_context_result(vctrsn_scan_context_t *ctx) {
-  if (!ctx->collect) {
-    /* The callback count, a double past INT_MAX rather than wrapped (#36). */
-    if (ctx->count > INT_MAX) {
-      return Rf_ScalarReal((double)ctx->count);
-    }
-    return Rf_ScalarInteger((int)ctx->count);
-  }
-
-  SEXP ids = PROTECT(Rf_allocVector(INTSXP, ctx->count));
-  SEXP from = PROTECT(Rf_allocVector(REALSXP, ctx->count));
-  SEXP to = PROTECT(Rf_allocVector(REALSXP, ctx->count));
-  SEXP flags = PROTECT(Rf_allocVector(INTSXP, ctx->count));
-
-  for (R_xlen_t i = 0; i < ctx->count; ++i) {
-    INTEGER(ids)[i] = (int)ctx->ids[i];
-    REAL(from)[i] = ctx->from[i];
-    REAL(to)[i] = ctx->to[i];
-    INTEGER(flags)[i] = (int)ctx->flags[i];
+static SEXP matches_result(vctrsn_matches_t *m) {
+  SEXP ids = PROTECT(Rf_allocVector(INTSXP, m->count));
+  SEXP from = PROTECT(Rf_allocVector(REALSXP, m->count));
+  SEXP to = PROTECT(Rf_allocVector(REALSXP, m->count));
+  SEXP flags = PROTECT(Rf_allocVector(INTSXP, m->count));
+  if (m->count > 0) {
+    memcpy(INTEGER(ids), m->ids, (size_t)m->count * sizeof(int));
+    memcpy(REAL(from), m->from, (size_t)m->count * sizeof(double));
+    memcpy(REAL(to), m->to, (size_t)m->count * sizeof(double));
+    memcpy(INTEGER(flags), m->flags, (size_t)m->count * sizeof(int));
   }
 
   SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));
@@ -399,25 +537,41 @@ static SEXP scan_context_result(vctrsn_scan_context_t *ctx) {
   SET_VECTOR_ELT(out, 2, to);
   SET_VECTOR_ELT(out, 3, flags);
   UNPROTECT(6);
-
   return out;
 }
 
+/* Every exit frees the match buffers before raising; the result is
+   allocated while `owner` still holds them. */
 static SEXP finish_scan(hs_error_t hs_err,
                         vctrsn_scan_context_t *ctx,
+                        SEXP owner,
                         const char *operation) {
   if (ctx->callback_error) {
-    free_scan_context(ctx);
+    scan_release(owner);
     Rf_error("R callback failed during Vectorscan scan.");
   }
 
+  if (ctx->matches != NULL && ctx->matches->failed) {
+    scan_release(owner);
+    Rf_error("Out of memory while collecting Vectorscan matches.");
+  }
+
   if (hs_err != HS_SUCCESS && hs_err != HS_SCAN_TERMINATED) {
-    free_scan_context(ctx);
+    scan_release(owner);
     stop_hs_error(hs_err, operation);
   }
 
-  SEXP out = PROTECT(scan_context_result(ctx));
-  free_scan_context(ctx);
+  if (ctx->matches == NULL) {
+    /* The callback count, a double past INT_MAX rather than wrapped (#36). */
+    if (ctx->count > INT_MAX) {
+      return Rf_ScalarReal((double)ctx->count);
+    }
+    return Rf_ScalarInteger((int)ctx->count);
+  }
+
+  matches_checkpoint();
+  SEXP out = PROTECT(matches_result(ctx->matches));
+  scan_release(owner);
   UNPROTECT(1);
   return out;
 }
@@ -432,11 +586,13 @@ SEXP vctrsn_hs_compile(SEXP expressions,
                         SEXP literal) {
   R_xlen_t n = XLENGTH(expressions);
   int is_literal = Rf_asLogical(literal) == TRUE;
-  const char **exprs = R_Calloc(n, const char *);
-  size_t *lens = R_Calloc(n, size_t);
-  unsigned int *ids_c = R_Calloc(n, unsigned int);
-  unsigned int *flags_c = R_Calloc(n, unsigned int);
+  SEXP out = PROTECT(compiled_database_shell());
 
+  /* R_alloc(): reclaimed by R on every exit, an error included. */
+  const char **exprs = (const char **)R_alloc(n, sizeof(const char *));
+  size_t *lens = (size_t *)R_alloc(n, sizeof(size_t));
+  unsigned int *ids_c = (unsigned int *)R_alloc(n, sizeof(unsigned int));
+  unsigned int *flags_c = (unsigned int *)R_alloc(n, sizeof(unsigned int));
   hs_expr_ext_t *ext_c = NULL;
   const hs_expr_ext_t **ext_ptrs = NULL;
 
@@ -449,8 +605,9 @@ SEXP vctrsn_hs_compile(SEXP expressions,
   }
 
   if (ext != R_NilValue) {
-    ext_c = R_Calloc(n, hs_expr_ext_t);
-    ext_ptrs = R_Calloc(n, const hs_expr_ext_t *);
+    ext_c = (hs_expr_ext_t *)R_alloc(n, sizeof(hs_expr_ext_t));
+    ext_ptrs =
+        (const hs_expr_ext_t **)R_alloc(n, sizeof(const hs_expr_ext_t *));
     for (R_xlen_t i = 0; i < n; ++i) {
       fill_ext(VECTOR_ELT(ext, i), &ext_c[i]);
       ext_ptrs[i] = &ext_c[i];
@@ -471,17 +628,6 @@ SEXP vctrsn_hs_compile(SEXP expressions,
                                   &database, &compile_error);
   }
 
-  R_Free(exprs);
-  R_Free(lens);
-  R_Free(ids_c);
-  R_Free(flags_c);
-  if (ext_c != NULL) {
-    R_Free(ext_c);
-  }
-  if (ext_ptrs != NULL) {
-    R_Free(ext_ptrs);
-  }
-
   if (hs_err != HS_SUCCESS) {
     if (compile_error != NULL) {
       /* Copy the message out first: it belongs to compile_error, which must
@@ -497,14 +643,9 @@ SEXP vctrsn_hs_compile(SEXP expressions,
     stop_hs_error(hs_err, "compile");
   }
 
-  hs_scratch_t *scratch = NULL;
-  hs_err = hs_alloc_scratch(database, &scratch);
-  if (hs_err != HS_SUCCESS) {
-    hs_free_database(database);
-    stop_hs_error(hs_err, "scratch allocation");
-  }
-
-  return make_compiled_database(database, scratch);
+  fill_compiled_database(out, database);
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_scan(SEXP database_xptr,
@@ -514,13 +655,16 @@ SEXP vctrsn_hs_scan(SEXP database_xptr,
                     SEXP context) {
   hs_database_t *database = database_addr(database_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
-  vctrsn_scan_context_t scan_context = make_scan_context(callback, context);
+  vctrsn_scan_context_t ctx;
+  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
 
-  hs_error_t hs_err = hs_scan(database, (const char *)RAW(data),
-                              (unsigned int)XLENGTH(data), 0, scratch,
-                              match_handler, &scan_context);
+  hs_error_t hs_err =
+      hs_scan(database, (const char *)RAW(data), (unsigned int)XLENGTH(data),
+              0, scratch, match_handler, &ctx);
 
-  return finish_scan(hs_err, &scan_context, "block scan");
+  SEXP out = finish_scan(hs_err, &ctx, owner, "block scan");
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
@@ -532,39 +676,45 @@ SEXP vctrsn_hs_scan_vector(SEXP database_xptr,
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
   R_xlen_t n = XLENGTH(data);
 
-  const char **blocks = R_Calloc(n, const char *);
-  unsigned int *lengths = R_Calloc(n, unsigned int);
+  /* R_alloc(): reclaimed by R on every exit, an error included. */
+  const char **blocks = (const char **)R_alloc(n, sizeof(const char *));
+  unsigned int *lengths = (unsigned int *)R_alloc(n, sizeof(unsigned int));
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP block = VECTOR_ELT(data, i);
     blocks[i] = (const char *)RAW(block);
     lengths[i] = (unsigned int)XLENGTH(block);
   }
 
-  vctrsn_scan_context_t scan_context = make_scan_context(callback, context);
+  vctrsn_scan_context_t ctx;
+  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
   hs_error_t hs_err = hs_scan_vector(database, blocks, lengths, (unsigned int)n,
-                                     0, scratch, match_handler, &scan_context);
+                                     0, scratch, match_handler, &ctx);
 
-  R_Free(blocks);
-  R_Free(lengths);
-
-  return finish_scan(hs_err, &scan_context, "vectored scan");
+  SEXP out = finish_scan(hs_err, &ctx, owner, "vectored scan");
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_stream_open(SEXP database_xptr, SEXP database_env) {
   hs_database_t *database = database_addr(database_xptr);
+
+  /* The external pointer and its wrapper exist before the stream does, so
+     that no failure after hs_open_stream() can leak it. */
+  SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, database_env));
+  R_RegisterCFinalizerEx(xptr, stream_finalizer, TRUE);
+  vctrsn_stream_t *wrapper = R_Calloc(1, vctrsn_stream_t);
+  wrapper->stream = NULL;
+  wrapper->closed = 1;
+  R_SetExternalPtrAddr(xptr, wrapper);
 
   hs_stream_t *stream = NULL;
   hs_error_t hs_err = hs_open_stream(database, 0, &stream);
   if (hs_err != HS_SUCCESS) {
     stop_hs_error(hs_err, "stream open");
   }
-
-  vctrsn_stream_t *wrapper = R_Calloc(1, vctrsn_stream_t);
   wrapper->stream = stream;
   wrapper->closed = 0;
 
-  SEXP xptr = PROTECT(R_MakeExternalPtr(wrapper, R_NilValue, database_env));
-  R_RegisterCFinalizerEx(xptr, stream_finalizer, TRUE);
   UNPROTECT(1);
   return xptr;
 }
@@ -576,13 +726,16 @@ SEXP vctrsn_hs_stream_scan(SEXP stream_xptr,
                            SEXP context) {
   vctrsn_stream_t *stream = stream_addr(stream_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
-  vctrsn_scan_context_t scan_context = make_scan_context(callback, context);
+  vctrsn_scan_context_t ctx;
+  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
 
   hs_error_t hs_err = hs_scan_stream(
       stream->stream, (const char *)RAW(data), (unsigned int)XLENGTH(data), 0,
-      scratch, match_handler, &scan_context);
+      scratch, match_handler, &ctx);
 
-  return finish_scan(hs_err, &scan_context, "stream scan");
+  SEXP out = finish_scan(hs_err, &ctx, owner, "stream scan");
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
@@ -591,27 +744,32 @@ SEXP vctrsn_hs_stream_close(SEXP stream_xptr,
                             SEXP context) {
   vctrsn_stream_t *stream = stream_addr(stream_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
-  vctrsn_scan_context_t scan_context = make_scan_context(callback, context);
+  vctrsn_scan_context_t ctx;
+  SEXP owner = PROTECT(scan_begin(&ctx, callback, context));
 
   hs_error_t hs_err =
-      hs_close_stream(stream->stream, scratch, match_handler, &scan_context);
+      hs_close_stream(stream->stream, scratch, match_handler, &ctx);
   stream->closed = 1;
   stream->stream = NULL;
 
-  return finish_scan(hs_err, &scan_context, "stream close");
+  SEXP out = finish_scan(hs_err, &ctx, owner, "stream close");
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_info(SEXP database_xptr) {
   hs_database_t *database = database_addr(database_xptr);
+  SEXP owner = PROTECT(free_owner());
   char *info = NULL;
   hs_error_t hs_err = hs_database_info(database, &info);
   if (hs_err != HS_SUCCESS) {
     stop_hs_error(hs_err, "database info");
   }
+  R_SetExternalPtrAddr(owner, info);
 
   SEXP out = PROTECT(Rf_mkString(info));
-  free(info);
-  UNPROTECT(1);
+  free_finalizer(owner);
+  UNPROTECT(2);
   return out;
 }
 
@@ -628,21 +786,26 @@ SEXP vctrsn_hs_database_size(SEXP database_xptr) {
 
 SEXP vctrsn_hs_serialize(SEXP database_xptr) {
   hs_database_t *database = database_addr(database_xptr);
+  SEXP owner = PROTECT(free_owner());
   char *bytes = NULL;
   size_t length = 0;
   hs_error_t hs_err = hs_serialize_database(database, &bytes, &length);
   if (hs_err != HS_SUCCESS) {
     stop_hs_error(hs_err, "database serialization");
   }
+  R_SetExternalPtrAddr(owner, bytes);
 
-  SEXP out = PROTECT(Rf_allocVector(RAWSXP, length));
+  SEXP out = PROTECT(Rf_allocVector(RAWSXP, (R_xlen_t)length));
   memcpy(RAW(out), bytes, length);
-  free(bytes);
-  UNPROTECT(1);
+  free_finalizer(owner);
+  UNPROTECT(2);
   return out;
 }
 
+/* Serialized databases are trusted input only (design D9): Vectorscan
+   checks the header and a CRC32C, not the bytecode itself. */
 SEXP vctrsn_hs_deserialize(SEXP bytes) {
+  SEXP out = PROTECT(compiled_database_shell());
   hs_database_t *database = NULL;
   hs_error_t hs_err = hs_deserialize_database((const char *)RAW(bytes),
                                               (size_t)XLENGTH(bytes),
@@ -651,14 +814,9 @@ SEXP vctrsn_hs_deserialize(SEXP bytes) {
     stop_hs_error(hs_err, "database deserialization");
   }
 
-  hs_scratch_t *scratch = NULL;
-  hs_err = hs_alloc_scratch(database, &scratch);
-  if (hs_err != HS_SUCCESS) {
-    hs_free_database(database);
-    stop_hs_error(hs_err, "scratch allocation");
-  }
-
-  return make_compiled_database(database, scratch);
+  fill_compiled_database(out, database);
+  UNPROTECT(1);
+  return out;
 }
 
 SEXP vctrsn_hs_version(void) { return Rf_mkString(hs_version()); }
@@ -720,131 +878,79 @@ SEXP vctrsn_hs_stream_size(SEXP database_xptr) {
 /* Scanning a character vector: one hs_scan() per element, reusing the
    database's scratch, with matches tagged by (1-based) element index.
 
-   The match buffers are malloc()ed rather than R_alloc()ed and growth
-   failure is reported through `failed` rather than an R error, so nothing
-   longjmps out of match_many_handler() through Vectorscan's frames. */
-
-typedef struct {
-  int input;
-  int first_only;
-  int failed;
-  int *inputs;
-  int *ids;
-  double *from;
-  double *to;
-  R_xlen_t count;
-  R_xlen_t capacity;
-} vctrsn_many_context_t;
-
-static void free_many_context(vctrsn_many_context_t *ctx) {
-  free(ctx->inputs);
-  free(ctx->ids);
-  free(ctx->from);
-  free(ctx->to);
-  ctx->inputs = NULL;
-  ctx->ids = NULL;
-  ctx->from = NULL;
-  ctx->to = NULL;
-}
-
-static int grow_many_context(vctrsn_many_context_t *ctx) {
-  R_xlen_t capacity = ctx->capacity == 0 ? 64 : ctx->capacity * 2;
-  int *inputs = realloc(ctx->inputs, capacity * sizeof(int));
-  if (inputs != NULL) ctx->inputs = inputs;
-  int *ids = realloc(ctx->ids, capacity * sizeof(int));
-  if (ids != NULL) ctx->ids = ids;
-  double *from = realloc(ctx->from, capacity * sizeof(double));
-  if (from != NULL) ctx->from = from;
-  double *to = realloc(ctx->to, capacity * sizeof(double));
-  if (to != NULL) ctx->to = to;
-  if (inputs == NULL || ids == NULL || from == NULL || to == NULL) {
-    return 0;
-  }
-  ctx->capacity = capacity;
-  return 1;
-}
+   vctrsn_prepare_subjects() first turns every element into the bytes to
+   scan and, under HS_FLAG_UTF8, refuses invalid UTF-8 (#35). Everything
+   that can raise an R error happens there, before the match buffers exist;
+   the buffers then belong to an external pointer (matches_owner()), so an
+   interrupt or a failed allocation of the result cannot leak them (#56). */
 
 static int match_many_handler(unsigned int id,
                               unsigned long long from,
                               unsigned long long to,
                               unsigned int flags,
                               void *context) {
-  (void)flags;
-  vctrsn_many_context_t *ctx = (vctrsn_many_context_t *)context;
-
-  if (ctx->count == ctx->capacity && !grow_many_context(ctx)) {
-    ctx->failed = 1;
+  vctrsn_matches_t *m = (vctrsn_matches_t *)context;
+  if (!matches_add(m, id, from, to, flags)) {
     return 1;
   }
-
-  ctx->inputs[ctx->count] = ctx->input;
-  ctx->ids[ctx->count] = (int)id;
-  ctx->from[ctx->count] = (double)from;
-  ctx->to[ctx->count] = (double)to;
-  ctx->count++;
-
-  return ctx->first_only;
-}
-
-static void check_interrupt(void *unused) {
-  (void)unused;
-  R_CheckUserInterrupt();
+  return m->first_only;
 }
 
 SEXP vctrsn_hs_scan_many(SEXP database_xptr,
                          SEXP scratch_xptr,
                          SEXP x,
-                         SEXP first_only) {
+                         SEXP first_only,
+                         SEXP check) {
   hs_database_t *database = database_addr(database_xptr);
   hs_scratch_t *scratch = scratch_addr(scratch_xptr);
-  R_xlen_t n = XLENGTH(x);
+  int first = Rf_asLogical(first_only) == TRUE;
+  SEXP arg = PROTECT(Rf_mkString("x"));
+  SEXP subjects = PROTECT(vctrsn_prepare_subjects(x, check, arg));
+  R_xlen_t n = XLENGTH(subjects);
 
-  vctrsn_many_context_t ctx;
-  memset(&ctx, 0, sizeof(ctx));
-  ctx.first_only = Rf_asLogical(first_only) == TRUE;
+  SEXP owner = PROTECT(matches_owner(1, 0));
+  vctrsn_matches_t *m = matches_addr(owner);
+  m->first_only = first;
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP element = STRING_ELT(x, i);
+    SEXP element = STRING_ELT(subjects, i);
     if (element == NA_STRING) {
       continue;
     }
 
-    /* translateCharUTF8() may allocate on R's transient stack. */
-    const void *vmax = vmaxget();
-    const char *text = Rf_translateCharUTF8(element);
-    ctx.input = (int)(i + 1);
-    hs_error_t hs_err = hs_scan(database, text, (unsigned int)strlen(text), 0,
-                                scratch, match_many_handler, &ctx);
-    vmaxset(vmax);
+    m->input = (int)(i + 1);
+    hs_error_t hs_err =
+        hs_scan(database, CHAR(element), (unsigned int)LENGTH(element), 0,
+                scratch, match_many_handler, m);
 
-    if (ctx.failed) {
-      free_many_context(&ctx);
+    if (m->failed) {
+      matches_finalizer(owner);
       Rf_error("Out of memory while collecting Vectorscan matches.");
     }
     if (hs_err != HS_SUCCESS && hs_err != HS_SCAN_TERMINATED) {
-      free_many_context(&ctx);
+      matches_finalizer(owner);
       stop_hs_error(hs_err, "block scan");
     }
 
-    /* R_ToplevelExec() stops a pending interrupt from longjmp-ing past
-       free_many_context(); raise it ourselves once the buffers are gone. */
-    if ((i & 1023) == 1023 && !R_ToplevelExec(check_interrupt, NULL)) {
-      free_many_context(&ctx);
-      Rf_error("Scan interrupted.");
+    /* The scratch is free between elements, and the buffers belong to
+       `owner`, so an interrupt here leaves nothing behind. */
+    if ((i & 1023) == 1023) {
+      R_CheckUserInterrupt();
     }
   }
 
-  SEXP inputs = PROTECT(Rf_allocVector(INTSXP, ctx.count));
-  SEXP ids = PROTECT(Rf_allocVector(INTSXP, ctx.count));
-  SEXP from = PROTECT(Rf_allocVector(REALSXP, ctx.count));
-  SEXP to = PROTECT(Rf_allocVector(REALSXP, ctx.count));
-  if (ctx.count > 0) {
-    memcpy(INTEGER(inputs), ctx.inputs, ctx.count * sizeof(int));
-    memcpy(INTEGER(ids), ctx.ids, ctx.count * sizeof(int));
-    memcpy(REAL(from), ctx.from, ctx.count * sizeof(double));
-    memcpy(REAL(to), ctx.to, ctx.count * sizeof(double));
+  matches_checkpoint();
+  SEXP inputs = PROTECT(Rf_allocVector(INTSXP, m->count));
+  SEXP ids = PROTECT(Rf_allocVector(INTSXP, m->count));
+  SEXP from = PROTECT(Rf_allocVector(REALSXP, m->count));
+  SEXP to = PROTECT(Rf_allocVector(REALSXP, m->count));
+  if (m->count > 0) {
+    memcpy(INTEGER(inputs), m->inputs, (size_t)m->count * sizeof(int));
+    memcpy(INTEGER(ids), m->ids, (size_t)m->count * sizeof(int));
+    memcpy(REAL(from), m->from, (size_t)m->count * sizeof(double));
+    memcpy(REAL(to), m->to, (size_t)m->count * sizeof(double));
   }
-  free_many_context(&ctx);
+  matches_finalizer(owner);
 
   SEXP out = PROTECT(Rf_allocVector(VECSXP, 4));
   SEXP names = PROTECT(Rf_allocVector(STRSXP, 4));
@@ -857,8 +963,19 @@ SEXP vctrsn_hs_scan_many(SEXP database_xptr,
   SET_VECTOR_ELT(out, 1, ids);
   SET_VECTOR_ELT(out, 2, from);
   SET_VECTOR_ELT(out, 3, to);
-  UNPROTECT(6);
+  UNPROTECT(9);
   return out;
+}
+
+/* For the tests: the number of match buffers not yet freed, and with
+   `fail_next` TRUE, an error raised by the next scan that collects matches
+   once its buffers exist, where a failed allocation of the result would
+   raise one. */
+SEXP vctrsn_test_matches(SEXP fail_next) {
+  if (Rf_asLogical(fail_next) == TRUE) {
+    fail_after_matches = 1;
+  }
+  return Rf_ScalarInteger(live_matches);
 }
 
 #endif

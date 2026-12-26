@@ -9,7 +9,11 @@ hs_scan(database, data, callback = NULL, context = NULL)
 \arguments{
 \item{database}{A compiled block-mode \code{hs_database}.}
 
-\item{data}{A raw vector or string.}
+\item{data}{A raw vector or string. A string is scanned as its UTF-8
+bytes (a \code{"bytes"} string as its bytes); when a pattern has
+\link{HS_FLAG_UTF8}, invalid UTF-8 in it is an error of class
+\code{vectorscan_error_invalid_utf8}, as for the \link[=hs_verbs]{verbs}. A raw
+vector is scanned as it is, unchecked.}
 
 \item{callback}{Optional function called as
 \code{callback(id, from, to, flags, context)}. Return \code{TRUE} to stop scanning.}

@@ -9,7 +9,8 @@ hs_stream_scan(stream, data, callback = NULL, context = NULL)
 \arguments{
 \item{stream}{An open \code{hs_stream}.}
 
-\item{data}{A raw vector or string.}
+\item{data}{A raw vector or string, scanned and checked as in
+\code{\link[=hs_scan]{hs_scan()}}.}
 
 \item{callback}{Optional function called as
 \code{callback(id, from, to, flags, context)}. Return \code{TRUE} to stop scanning.}

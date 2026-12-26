@@ -19,6 +19,13 @@ code: \code{vectorscan_error_invalid}, \verb{_nomem}, \verb{_scan_terminated},
 \verb{_db_version}, \verb{_db_platform}, \verb{_db_mode} (for example, a stream opened
 on a block-mode database), \verb{_bad_align}, \verb{_bad_alloc},
 \verb{_scratch_in_use}, \verb{_arch}, \verb{_insufficient_space} and \verb{_unknown}.
+\item \code{vectorscan_error_invalid_utf8}: an element of the input is not valid
+UTF-8 and the patterns are matched as UTF-8 (a pattern has
+\link{HS_FLAG_UTF8}, the database's flags are unknown, or the call is
+\code{\link[=hs_capture]{hs_capture()}}). Nothing is scanned. The condition has fields \code{index}
+(every invalid element) and \code{byte} (the 1-based position of the first
+invalid byte in the first of them), and its message names the
+one-line ways to make those elements \code{NA} or to repair them.
 \item \code{vectorscan_error_mode}, \code{vectorscan_error_platform} and
 \code{vectorscan_error_unavailable}: invalid arguments and builds without
 Vectorscan.

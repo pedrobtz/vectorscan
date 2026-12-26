@@ -90,19 +90,22 @@ check_input_length <- function(data, name) {
   data
 }
 
-as_hs_raw <- function(data, name = "data") {
+# Strings become the bytes scan_subjects() gives them, so `check` (from
+# utf8_check()) refuses invalid UTF-8 for a UTF-8 database. Raw vectors are
+# scanned as they are.
+as_hs_raw <- function(data, name = "data", check = "none") {
   if (is.raw(data)) {
     return(check_input_length(data, name))
   }
 
   if (is.character(data) && length(data) == 1L && !is.na(data)) {
-    return(charToRaw(enc2utf8(data)))
+    return(charToRaw(scan_subjects(data, check, name)))
   }
 
   stop_vectorscan(sprintf("`%s` must be a raw vector or a string.", name))
 }
 
-as_hs_raw_list <- function(data, name = "data") {
+as_hs_raw_list <- function(data, name = "data", check = "none") {
   if (is.raw(data)) {
     return(list(check_input_length(data, name)))
   }
@@ -111,12 +114,12 @@ as_hs_raw_list <- function(data, name = "data") {
     if (anyNA(data)) {
       stop_vectorscan(sprintf("`%s` must not contain missing strings.", name))
     }
-    return(lapply(enc2utf8(data), charToRaw))
+    return(lapply(scan_subjects(data, check, name), charToRaw))
   }
 
   if (is.list(data)) {
     return(lapply(seq_along(data), function(i) {
-      as_hs_raw(data[[i]], sprintf("%s[[%d]]", name, i))
+      as_hs_raw(data[[i]], sprintf("%s[[%d]]", name, i), check)
     }))
   }
 
