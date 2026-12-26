@@ -90,6 +90,17 @@ naive <- function(rules, x) {
   out
 }
 
+# The label of the first format, in order, that base R's PCRE matches
+# (test-review-r.R, #75).
+first_format <- function(rules, x) {
+  label <- rep(NA_character_, length(x))
+  for (r in rev(seq_along(rules))) {
+    hit <- regexpr(rules[[r]], x, perl = TRUE) != -1L
+    label[hit] <- names(rules)[[r]]
+  }
+  label
+}
+
 log_lines <- c(
   "2026-09-26 10:15:02.117 [INFO] api.server:42 - listening on :8080",
   "2026-09-26 10:15:07.901 [WARN] db.pool:118 - slow query took 1.8s",

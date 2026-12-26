@@ -80,16 +80,6 @@ test_that("a start offset is known only if every pattern with its id has SOM (#7
 
 # -- rule-set prefilter ---------------------------------------------------------
 
-# The label of the first format, in order, that base R's PCRE matches.
-first_format <- function(rules, x) {
-  label <- rep(NA_character_, length(x))
-  for (r in rev(seq_along(rules))) {
-    hit <- regexpr(rules[[r]], x, perl = TRUE) != -1L
-    label[hit] <- names(rules)[[r]]
-  }
-  label
-}
-
 test_that("the rule-set prefilter cannot hide a match PCRE2 finds (#75)", {
   skip_without_pcre2()
   u <- function(...) intToUtf8(c(...), multiple = TRUE)
