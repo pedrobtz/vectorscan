@@ -601,6 +601,20 @@ share an id, a start-of-match copy can arrive second, and a callback
 already called cannot be undone. `test-repeats.R` pins the shapes, and the fuzz
 harness allows a repeat only at a cut or the end.
 
+The pull request's first full run found five more things, all fixed in
+it. Empty raw scans handed Vectorscan R's placeholder pointer, which its
+prefetch arithmetic wrapped round under UBSan
+([#124](https://github.com/pedrobtz/vectorscan/issues/124)).
+`hs_compile()` read its leading verbs with R's TRE engine, which asserts
+or crashes when an allocation fails
+([#125](https://github.com/pedrobtz/vectorscan/issues/125)). Windows' C
+locale strips high bits instead of failing to translate (#82, now a round
+trip). A JIT-retry test's oracle was cut short by `substring()`'s
+1,000,000-character default before R 4.6.0. And the new property tests
+pushed gctorture's pull-request run past its 10-minute budget, so they
+draw a tenth of their cases under gctorture (`property_trials()`). The
+quick-step was not changed.
+
 The README is generated from `README.Rmd` and leads with the verbs and the
 r-universe install line. The build material moved to a new article,
 "Install and build from source".
@@ -639,6 +653,10 @@ r-universe install line. The build material moved to a new article,
     for r-actions.
   - A PCRE2 heap limit for `hs_capture()`: #104 narrowed the claim
     instead, since the limit would be a new argument.
+  - The other TRE regular expressions in `R/`: string flags,
+    `hs_read_patterns()`, combination expressions and an error message.
+    None is on a path the alloc-failure workload takes, and their
+    failure under a failed allocation is R's own (#125 lists them).
   - The noted items of the review roll-ups
     ([#117](https://github.com/pedrobtz/vectorscan/issues/117),
     [#118](https://github.com/pedrobtz/vectorscan/issues/118),
