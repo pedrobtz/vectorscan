@@ -115,6 +115,10 @@ developed.
   stream chunk) no longer hands Vectorscan R's placeholder pointer for
   empty vectors, on which its prefetch arithmetic wrapped around: undefined
   behaviour that UBSan reports (#124).
+- When an allocation fails in `hs_compile()`, the error is R's
+  out-of-memory error: the leading `(*UTF8)` verbs are no longer read with
+  R's TRE regular expressions, which stopped on an assertion or crashed
+  (#125).
 - The bundled Vectorscan build no longer wraps itself in a `ccache` it
   finds on `PATH`, which wrote its cache in the home directory (#121).
 - Argument errors have the class `vectorscan_error_argument`, with

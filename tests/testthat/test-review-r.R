@@ -372,6 +372,43 @@ test_that("D8 applies to patterns that turn UTF-8 on with a leading verb (#83)",
   expect_identical(hs_count(literal, paste0(bad, "(*UTF8)")), 1L)
 })
 
+test_that("the leading verbs are read as the regular expression read them (#125)", {
+  # The oracle is the TRE regular expression the byte reader replaced.
+  by_regex <- function(x) {
+    at <- regexpr("^(\\(\\*[A-Za-z0-9_=]+\\))+", x, useBytes = TRUE)
+    lead <- substr(x, 1L, pmax(attr(at, "match.length"), 0L))
+    grepl("(*UTF8)", lead, fixed = TRUE) | grepl("(*UTF)", lead, fixed = TRUE)
+  }
+  withr::local_seed(125)
+  pieces <- c(
+    "(*UTF8)",
+    "(*UTF)",
+    "(*UCP)",
+    "(*LIMIT_MATCH=10)",
+    "(*UTF9)",
+    "(*utf8)",
+    "(*U-TF)",
+    "(*)",
+    "(*",
+    "UTF8)",
+    ")",
+    "(",
+    "*",
+    "a",
+    "\u00e9"
+  )
+  x <- c(
+    NA,
+    "",
+    replicate(3000, paste(sample(pieces, sample(0:4, 1), TRUE), collapse = ""))
+  )
+  expected <- by_regex(x)
+  expect_identical(vectorscan:::inline_utf8(x), expected)
+  # Not vacuous: both answers occur.
+  expect_gt(sum(expected), 100L)
+  expect_gt(sum(!expected), 100L)
+})
+
 # -- rules data frames ----------------------------------------------------------
 
 test_that("a rules name column gives the same labels in every session (#86)", {

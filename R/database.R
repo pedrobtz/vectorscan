@@ -336,11 +336,43 @@ rule_names <- function(name) {
 }
 
 # Which expressions turn UTF-8 mode on with a leading (*UTF8) or (*UTF)
-# verb, alone or among other leading verbs such as (*UCP) (#83).
+# verb, alone or among other leading verbs such as (*UCP) (#83). The verbs
+# are read as bytes, not with a regular expression: when an allocation fails
+# inside R's TRE engine, it stops on an assertion or crashes instead of
+# reporting it, and every hs_compile() call comes here (#125).
 inline_utf8 <- function(expressions) {
-  at <- regexpr("^(\\(\\*[A-Za-z0-9_=]+\\))+", expressions, useBytes = TRUE)
-  lead <- substr(expressions, 1L, pmax(attr(at, "match.length"), 0L))
-  grepl("(*UTF8)", lead, fixed = TRUE) | grepl("(*UTF)", lead, fixed = TRUE)
+  out <- logical(length(expressions))
+  for (i in which(startsWith(expressions, "(*"))) {
+    out[[i]] <- leading_verbs_utf8(charToRaw(expressions[[i]]))
+  }
+  out
+}
+
+# Whether the run of (*NAME) verbs at the start of `bytes`, each NAME made
+# of ASCII letters, digits, `_` and `=`, includes (*UTF8) or (*UTF).
+leading_verbs_utf8 <- function(bytes) {
+  name_bytes <- charToRaw(paste0(
+    c(LETTERS, letters, 0:9, "_", "="),
+    collapse = ""
+  ))
+  open <- charToRaw("(*")
+  close <- charToRaw(")")
+  at <- 1L
+  while (at < length(bytes) && identical(bytes[at:(at + 1L)], open)) {
+    end <- match(close, bytes[-seq_len(at + 1L)]) + at + 1L
+    if (is.na(end) || end == at + 2L) {
+      break
+    }
+    name <- bytes[(at + 2L):(end - 1L)]
+    if (!all(name %in% name_bytes)) {
+      break
+    }
+    if (rawToChar(name) %in% c("UTF8", "UTF")) {
+      return(TRUE)
+    }
+    at <- end + 1L
+  }
+  FALSE
 }
 
 # The ids that more than one pattern of `database` has.
