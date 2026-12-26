@@ -8,7 +8,11 @@ hs_read_patterns(file)
 }
 \arguments{
 \item{file}{A path or a connection, as for \code{\link[=readLines]{readLines()}}. The file is read
-as UTF-8.}
+as UTF-8, whatever the session's locale, and a leading byte-order mark
+is dropped. A line that is not valid UTF-8 is an error of class
+\code{vectorscan_error_pattern_file}, as is any line that cannot be read;
+its field \code{line} is the line number. A path that cannot be read is an
+error of class \code{vectorscan_error_file}.}
 }
 \value{
 A data frame with columns \code{id} (integer), \code{pattern} (character)

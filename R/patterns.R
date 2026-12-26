@@ -20,7 +20,11 @@
 #' and ignored. The extended parameters are those of [hs_ext()].
 #'
 #' @param file A path or a connection, as for [readLines()]. The file is read
-#'   as UTF-8.
+#'   as UTF-8, whatever the session's locale, and a leading byte-order mark
+#'   is dropped. A line that is not valid UTF-8 is an error of class
+#'   `vectorscan_error_pattern_file`, as is any line that cannot be read;
+#'   its field `line` is the line number. A path that cannot be read is an
+#'   error of class `vectorscan_error_file`.
 #' @return A data frame with columns `id` (integer), `pattern` (character)
 #'   and `flags` (integer), plus an `ext` list column of [hs_ext()] objects
 #'   (`NULL` where a line has none) when any line has extended parameters.
@@ -37,7 +41,34 @@
 #'   hs_match(rules, c("GET /", "ERROR: timout"))
 #' }
 hs_read_patterns <- function(file) {
-  lines <- readLines(file, warn = FALSE, encoding = "UTF-8")
+  lines <- if (is.character(file)) {
+    check_path(file)
+    if (!file.exists(file) || dir.exists(file)) {
+      stop_file(
+        sprintf("Cannot read \"%s\": there is no such file.", file),
+        file
+      )
+    }
+    with_file_errors(
+      readLines(file, warn = FALSE, encoding = "UTF-8"),
+      file,
+      "read"
+    )
+  } else {
+    readLines(file, warn = FALSE, encoding = "UTF-8")
+  }
+  lines <- drop_utf8_bom(lines)
+  # Every later step reads the lines as UTF-8 text (#80).
+  invalid <- which(!validUTF8(lines))
+  if (length(invalid) > 0L) {
+    stop_pattern_file(
+      sprintf(
+        "Line %d of the pattern file is not valid UTF-8.",
+        invalid[[1]]
+      ),
+      invalid[[1]]
+    )
+  }
   lines <- sub("\r$", "", lines)
   line_no <- seq_along(lines)
   keep <- nzchar(trimws(lines)) & !startsWith(lines, "#")
@@ -72,11 +103,35 @@ hs_read_patterns <- function(file) {
   rules
 }
 
+# The lines of a pattern file without the UTF-8 byte-order mark the first
+# may start with, in any locale: readLines() keeps it (#93).
+drop_utf8_bom <- function(lines) {
+  if (length(lines) == 0L || is.na(lines[[1]])) {
+    return(lines)
+  }
+  first <- charToRaw(lines[[1]])
+  bom <- as.raw(c(0xef, 0xbb, 0xbf))
+  if (length(first) >= 3L && identical(first[1:3], bom)) {
+    rest <- rawToChar(first[-(1:3)])
+    Encoding(rest) <- "UTF-8"
+    lines[[1]] <- rest
+  }
+  lines
+}
+
+stop_pattern_file <- function(message, line) {
+  stop_vectorscan(
+    message,
+    class = "vectorscan_error_pattern_file",
+    line = line
+  )
+}
+
 parse_pattern_line <- function(line, line_no) {
   fail <- function(what) {
-    stop_vectorscan(
+    stop_pattern_file(
       sprintf("Line %d of the pattern file: %s\n  %s", line_no, what, line),
-      class = "vectorscan_error_pattern_file"
+      line_no
     )
   }
 
@@ -138,5 +193,9 @@ parse_ext_params <- function(text, fail) {
     }
     params[[kv[[2]]]] <- as.numeric(kv[[3]])
   }
-  do.call(hs_ext, params)
+  # A value hs_ext() refuses (above 2^53, say) is an error of the line.
+  tryCatch(
+    do.call(hs_ext, params),
+    vectorscan_error = function(e) fail(conditionMessage(e))
+  )
 }
