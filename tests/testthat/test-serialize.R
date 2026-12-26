@@ -153,7 +153,10 @@ test_that("every truncation and byte change of a serialized database is caught (
   skip_if_not(hs_available())
 
   db <- hs_database()
-  hs_compile(db, c("foo", "ba+r", "x[0-9]{2}"), flags = HS_FLAG_SOM_LEFTMOST)
+  # A literal and a class, so the bytes hold more than one engine; small,
+  # because every byte is changed three ways (the gctorture runs pay for
+  # each call).
+  hs_compile(db, c("foo", "x[0-9]{2}"), flags = HS_FLAG_SOM_LEFTMOST)
   bytes <- hs_serialize(db)
   corpus <- c("foo", "baaar x12", "", "xx99 foo bar", strrep("ab", 50))
   # The undamaged bytes, deserialized: the oracle, which the original's
@@ -223,19 +226,27 @@ test_that("damaged hs_save() headers are refused, at every length (#34)", {
       vectorscan_error = function(e) "refused"
     )
   }
-  for (n in seq_along(good) - 1L) {
-    expect_identical(load_bytes(good[seq_len(n)]), "refused", info = n)
-  }
+  truncated <- vapply(
+    seq_along(good) - 1L,
+    function(n) load_bytes(good[seq_len(n)]),
+    character(1)
+  )
+  expect_identical(unique(truncated), "refused")
   # A version that reads as NA is refused with the same class.
   na_version <- good
   na_version[9:12] <- as.raw(c(0, 0, 0, 0x80))
   expect_identical(load_bytes(na_version), "refused")
   # The tag, the version and the pattern count (bytes 1 to 16).
-  for (i in 1:16) {
-    damaged <- good
-    damaged[i] <- xor(damaged[i], as.raw(0x01))
-    expect_identical(load_bytes(damaged), "refused", info = i)
-  }
+  header <- vapply(
+    1:16,
+    function(i) {
+      damaged <- good
+      damaged[i] <- xor(damaged[i], as.raw(0x01))
+      load_bytes(damaged)
+    },
+    character(1)
+  )
+  expect_identical(header, rep("refused", 16))
 })
 
 test_that("hs_load() straddles the pattern count against the file size (#37)", {
