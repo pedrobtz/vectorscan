@@ -20,6 +20,27 @@ release archive pinned in `tools/vendor/manifest.tsv`:
    with Ragel, so installing the package does not need Ragel;
 4. records `tools/vendor/checksums.sha256`.
 
+## Upstream reports and local workarounds
+
+Defects found in Vectorscan, as reported upstream, and what the package does
+about each until a release fixes it. Re-check them when updating the tree.
+
+- [VectorCamp/vectorscan#451](https://github.com/VectorCamp/vectorscan/issues/451)
+  (our #4): `vermicelliExec()` reads past the end of the input. Patch 0005.
+- [VectorCamp/vectorscan#452](https://github.com/VectorCamp/vectorscan/issues/452)
+  (our #60): stream and vectored modes report a `HS_FLAG_MULTILINE` `$` match
+  before a final newline twice. Not worked around; `tools/fuzz/fuzz_scan.c`
+  drops the repeat before it compares modes.
+- [VectorCamp/vectorscan#453](https://github.com/VectorCamp/vectorscan/issues/453)
+  (our #62): a misaligned 8-byte load in FDR, undefined behaviour with
+  correct results on x86-64 and arm64. Not patched;
+  `tools/fuzz/build-libhs.sh` turns UBSan's alignment check off inside libhs.
+- [VectorCamp/vectorscan#455](https://github.com/VectorCamp/vectorscan/issues/455)
+  (our #66): the static fat runtime is built without `-fPIC`. `configure`
+  passes it in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`.
+
+## Checking and updating
+
 `tools/vendor/verify` checks the tree against all of that offline, and the
 `vendor` CI workflow runs it. To update Vectorscan, change the manifest row,
 re-check that each patch still applies, run `tools/vendor/fetch`, and review
