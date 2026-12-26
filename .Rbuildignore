@@ -16,3 +16,4 @@
 ^\.claude$
 ^\.superpowers$
 ^AGENTS\.md$
+^README\.Rmd$
