@@ -21,3 +21,10 @@ hs_load(path)
 ## Value
 
 A compiled `hs_database` object.
+
+## Details
+
+The file is trusted input, as for
+[`hs_deserialize()`](https://pedrobtz.github.io/vectorscan/reference/hs_deserialize.md):
+see its section "Trusted input only". The `VSCANRDB` header is checked,
+and its pattern ids and flags are read as written.

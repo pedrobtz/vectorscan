@@ -17,6 +17,8 @@ hs_scan_vector(database, data, callback = NULL, context = NULL)
 - data:
 
   A raw vector, character vector, or list of raw vectors/strings.
+  Strings are scanned and checked as in
+  [`hs_scan()`](https://pedrobtz.github.io/vectorscan/reference/hs_scan.md).
 
 - callback:
 

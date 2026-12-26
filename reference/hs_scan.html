@@ -57,7 +57,11 @@
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>A raw vector or string.</p></dd>
+<dd><p>A raw vector or string. A string is scanned as its UTF-8
+bytes (a <code>"bytes"</code> string as its bytes); when a pattern has
+<a href="vectorscan-constants.html">HS_FLAG_UTF8</a>, invalid UTF-8 in it is an error of class
+<code>vectorscan_error_invalid_utf8</code>, as for the <a href="hs_verbs.html">verbs</a>. A raw
+vector is scanned as it is, unchecked.</p></dd>
 
 
 <dt id="arg-callback">callback<a class="anchor" aria-label="anchor" href="#arg-callback"></a></dt>

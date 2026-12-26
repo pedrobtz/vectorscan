@@ -142,9 +142,20 @@ pathological line cannot stall or abort a scan. Both default to PCRE2's
 own defaults (a match limit of 10,000,000).</p>
 <p>Elements that do not match, and <code>NA</code> elements, give a row of <code>NA</code>. A group
 that does not take part in the match (an optional group, or a branch not
-taken) is <code>NA</code>, where <code><a href="https://rdrr.io/r/utils/strcapture.html" class="external-link">utils::strcapture()</a></code> gives <code>""</code>. An element PCRE2
-cannot match at all (for example invalid UTF-8) also gives an <code>NA</code> row, and
-<code>hs_capture()</code> warns once with the number of such elements.</p>
+taken) is <code>NA</code>, where <code><a href="https://rdrr.io/r/utils/strcapture.html" class="external-link">utils::strcapture()</a></code> gives <code>""</code>.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="encodings-and-invalid-utf-">Encodings and invalid UTF-8<a class="anchor" aria-label="anchor" href="#encodings-and-invalid-utf-"></a></h2>
+
+
+<p>Elements are matched as UTF-8: latin1 and other native strings are
+translated first, and strings marked <code>"bytes"</code> are taken as their bytes.
+Every element must be valid UTF-8, as <code><a href="https://rdrr.io/r/base/validUTF8.html" class="external-link">validUTF8()</a></code> has it, with one
+pattern or several: otherwise the call fails, before anything is matched,
+with an error of class <code>vectorscan_error_invalid_utf8</code> whose <code>index</code> field
+lists the invalid elements (see <a href="vectorscan-errors.html">vectorscan-errors</a>). To capture the rest,
+make them <code>NA</code> (<code>x[!validUTF8(x)] &lt;- NA</code>) or repair them
+(<code>iconv(x, "UTF-8", "UTF-8", sub = "byte")</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

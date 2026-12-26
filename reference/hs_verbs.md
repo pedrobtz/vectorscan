@@ -86,6 +86,26 @@ to report each pattern once per element.
 
 `NA` elements give `NA` results.
 
+## Encodings and invalid UTF-8
+
+Each element is scanned as the bytes of its UTF-8 form: latin1 and other
+native strings are translated first, and strings marked `"bytes"` are
+scanned as their bytes, untranslated. When a pattern is compiled with
+[HS_FLAG_UTF8](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md)
+(or a database's flags are unknown, as after
+[`hs_deserialize()`](https://pedrobtz.github.io/vectorscan/reference/hs_deserialize.md)
+of bytes without their attributes), every element must be valid UTF-8,
+as [`validUTF8()`](https://rdrr.io/r/base/validUTF8.html) has it:
+Vectorscan's results on invalid UTF-8 are undefined. Otherwise the call
+fails, before anything is scanned, with an error of class
+`vectorscan_error_invalid_utf8` whose `index` field lists the invalid
+elements (see
+[vectorscan-errors](https://pedrobtz.github.io/vectorscan/reference/vectorscan-errors.md)).
+To scan the rest, make them `NA` (`x[!validUTF8(x)] <- NA`), or repair
+them (`iconv(x, "UTF-8", "UTF-8", sub = "byte")`), or compile without
+[HS_FLAG_UTF8](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md)
+to match bytes.
+
 ## Examples
 
 ``` r

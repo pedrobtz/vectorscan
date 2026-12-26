@@ -118,6 +118,23 @@ which a pattern matches, so <code>a+</code> matches three times in <code>"aaa"</
 element.</p>
 <p><code>NA</code> elements give <code>NA</code> results.</p>
     </div>
+    <div class="section level2">
+    <h2 id="encodings-and-invalid-utf-">Encodings and invalid UTF-8<a class="anchor" aria-label="anchor" href="#encodings-and-invalid-utf-"></a></h2>
+
+
+<p>Each element is scanned as the bytes of its UTF-8 form: latin1 and other
+native strings are translated first, and strings marked <code>"bytes"</code> are
+scanned as their bytes, untranslated. When a pattern is compiled with
+<a href="vectorscan-constants.html">HS_FLAG_UTF8</a> (or a database's flags are unknown, as after
+<code><a href="hs_deserialize.html">hs_deserialize()</a></code> of bytes without their attributes), every element must
+be valid UTF-8, as <code><a href="https://rdrr.io/r/base/validUTF8.html" class="external-link">validUTF8()</a></code> has it: Vectorscan's results on invalid
+UTF-8 are undefined. Otherwise the call fails, before anything is scanned,
+with an error of class <code>vectorscan_error_invalid_utf8</code> whose <code>index</code> field
+lists the invalid elements (see <a href="vectorscan-errors.html">vectorscan-errors</a>). To scan the rest,
+make them <code>NA</code> (<code>x[!validUTF8(x)] &lt;- NA</code>), or repair them
+(<code>iconv(x, "UTF-8", "UTF-8", sub = "byte")</code>), or compile without
+<a href="vectorscan-constants.html">HS_FLAG_UTF8</a> to match bytes.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>

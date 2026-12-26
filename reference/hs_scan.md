@@ -16,7 +16,13 @@ hs_scan(database, data, callback = NULL, context = NULL)
 
 - data:
 
-  A raw vector or string.
+  A raw vector or string. A string is scanned as its UTF-8 bytes (a
+  `"bytes"` string as its bytes); when a pattern has
+  [HS_FLAG_UTF8](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md),
+  invalid UTF-8 in it is an error of class
+  `vectorscan_error_invalid_utf8`, as for the
+  [verbs](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md).
+  A raw vector is scanned as it is, unchecked.
 
 - callback:
 

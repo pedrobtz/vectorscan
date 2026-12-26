@@ -16,7 +16,8 @@ hs_stream_scan(stream, data, callback = NULL, context = NULL)
 
 - data:
 
-  A raw vector or string.
+  A raw vector or string, scanned and checked as in
+  [`hs_scan()`](https://pedrobtz.github.io/vectorscan/reference/hs_scan.md).
 
 - callback:
 

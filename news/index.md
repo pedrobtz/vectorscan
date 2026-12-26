@@ -2,6 +2,52 @@
 
 ## vectorscan 0.0.0.9000
 
+- Invalid UTF-8 matched as UTF-8 is now an error of class
+  `vectorscan_error_invalid_utf8`, raised before anything is scanned,
+  with the fields `index` (every invalid element) and `byte` (the first
+  bad byte of the first). It applies to
+  [`hs_detect()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
+  [`hs_count()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md),
+  [`hs_match()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
+  and
+  [`hs_extract()`](https://pedrobtz.github.io/vectorscan/reference/hs_verbs.md)
+  when a pattern has `HS_FLAG_UTF8` (or a deserialized database’s flags
+  are unknown), to the strings given to
+  [`hs_scan()`](https://pedrobtz.github.io/vectorscan/reference/hs_scan.md),
+  [`hs_scan_vector()`](https://pedrobtz.github.io/vectorscan/reference/hs_scan_vector.md)
+  and
+  [`hs_stream_scan()`](https://pedrobtz.github.io/vectorscan/reference/hs_stream_scan.md),
+  and to
+  [`hs_capture()`](https://pedrobtz.github.io/vectorscan/reference/hs_capture.md)
+  always, where such an element used to give an `NA` row and a warning.
+  Vectorscan’s results on such input are undefined. The message shows
+  how to make the elements `NA` or repair them. Raw vectors are not
+  checked ([\#35](https://github.com/pedrobtz/vectorscan/issues/35)).
+
+- Strings marked `"bytes"` are scanned as their bytes. A verb given one
+  used to fail with an unclassed translation error and leak the scan’s
+  match buffers
+  ([\#56](https://github.com/pedrobtz/vectorscan/issues/56)).
+
+- An allocation failure while a scan collects its matches no longer
+  longjmps through Vectorscan, which left the database’s scratch in use
+  for every later scan, and nothing the C layer allocates leaks when an
+  error or an interrupt cuts a call short
+  ([\#29](https://github.com/pedrobtz/vectorscan/issues/29),
+  [\#56](https://github.com/pedrobtz/vectorscan/issues/56)).
+
+- [`hs_deserialize()`](https://pedrobtz.github.io/vectorscan/reference/hs_deserialize.md)
+  reads the database’s mode without a regular expression, and fails if
+  it cannot, instead of returning a database of mode `NA` when R’s regex
+  engine ran out of memory
+  ([\#59](https://github.com/pedrobtz/vectorscan/issues/59)).
+
+- [`?hs_deserialize`](https://pedrobtz.github.io/vectorscan/reference/hs_deserialize.md)
+  and
+  [`?hs_load`](https://pedrobtz.github.io/vectorscan/reference/hs_load.md)
+  say that serialized databases are trusted input only: Vectorscan
+  checks their header and checksum, not their bytecode.
+
 - A stream opened before its database was recompiled now keeps scanning
   with the database it was opened on. It used to be handed the new
   database’s scratch, lose its matches silently, and after a garbage

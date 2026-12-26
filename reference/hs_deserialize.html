@@ -72,6 +72,19 @@ gives it, which is <code>0</code> for patterns compiled without
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A compiled <code>hs_database</code> object.</p>
     </div>
+    <div class="section level2">
+    <h2 id="trusted-input-only">Trusted input only<a class="anchor" aria-label="anchor" href="#trusted-input-only"></a></h2>
+
+
+<p>Load only databases you or a trusted party serialized. Vectorscan checks
+a serialized database's header, version, platform and a CRC32C checksum
+of its bytes, but not the bytecode itself, so bytes crafted to pass those
+checks can make a later scan read or write out of bounds. Damaged bytes
+(a truncated file, a flipped byte) are rejected with an error; deliberately
+crafted ones are not. Intel Hyperscan documents the same rule. To take
+rules from an untrusted source, take the patterns and compile them with
+<code><a href="hs_compile.html">hs_compile()</a></code> instead.</p>
+    </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

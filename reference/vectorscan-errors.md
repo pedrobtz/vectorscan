@@ -17,6 +17,16 @@ them all. More specific classes sit in front of it:
   opened on a block-mode database), `_bad_align`, `_bad_alloc`,
   `_scratch_in_use`, `_arch`, `_insufficient_space` and `_unknown`.
 
+- `vectorscan_error_invalid_utf8`: an element of the input is not valid
+  UTF-8 and the patterns are matched as UTF-8 (a pattern has
+  [HS_FLAG_UTF8](https://pedrobtz.github.io/vectorscan/reference/vectorscan-constants.md),
+  the database's flags are unknown, or the call is
+  [`hs_capture()`](https://pedrobtz.github.io/vectorscan/reference/hs_capture.md)).
+  Nothing is scanned. The condition has fields `index` (every invalid
+  element) and `byte` (the 1-based position of the first invalid byte in
+  the first of them), and its message names the one-line ways to make
+  those elements `NA` or to repair them.
+
 - `vectorscan_error_mode`, `vectorscan_error_platform` and
   `vectorscan_error_unavailable`: invalid arguments and builds without
   Vectorscan.

@@ -24,3 +24,16 @@ hs_deserialize(bytes)
 ## Value
 
 A compiled `hs_database` object.
+
+## Trusted input only
+
+Load only databases you or a trusted party serialized. Vectorscan checks
+a serialized database's header, version, platform and a CRC32C checksum
+of its bytes, but not the bytecode itself, so bytes crafted to pass
+those checks can make a later scan read or write out of bounds. Damaged
+bytes (a truncated file, a flipped byte) are rejected with an error;
+deliberately crafted ones are not. Intel Hyperscan documents the same
+rule. To take rules from an untrusted source, take the patterns and
+compile them with
+[`hs_compile()`](https://pedrobtz.github.io/vectorscan/reference/hs_compile.md)
+instead.

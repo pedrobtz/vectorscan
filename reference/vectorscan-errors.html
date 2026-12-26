@@ -62,6 +62,13 @@ code: <code>vectorscan_error_invalid</code>, <code>_nomem</code>, <code>_scan_te
 <code>_db_version</code>, <code>_db_platform</code>, <code>_db_mode</code> (for example, a stream opened
 on a block-mode database), <code>_bad_align</code>, <code>_bad_alloc</code>,
 <code>_scratch_in_use</code>, <code>_arch</code>, <code>_insufficient_space</code> and <code>_unknown</code>.</p></li>
+<li><p><code>vectorscan_error_invalid_utf8</code>: an element of the input is not valid
+UTF-8 and the patterns are matched as UTF-8 (a pattern has
+<a href="vectorscan-constants.html">HS_FLAG_UTF8</a>, the database's flags are unknown, or the call is
+<code><a href="hs_capture.html">hs_capture()</a></code>). Nothing is scanned. The condition has fields <code>index</code>
+(every invalid element) and <code>byte</code> (the 1-based position of the first
+invalid byte in the first of them), and its message names the
+one-line ways to make those elements <code>NA</code> or to repair them.</p></li>
 <li><p><code>vectorscan_error_mode</code>, <code>vectorscan_error_platform</code> and
 <code>vectorscan_error_unavailable</code>: invalid arguments and builds without
 Vectorscan.</p></li>
