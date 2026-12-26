@@ -134,7 +134,9 @@ in the interpreter. Measurements and the backend decision:
 
 Every native object is freed by a registered C finalizer, never from R. A
 handle restored by `readRDS()` has a `NULL` pointer and errors with "no
-longer valid".
+longer valid". Printing a database
+shows its mode, pattern count and size, and reports such a handle as invalid
+instead of failing (2026-12-26: printing must be safe on any handle).
 
 ## 5. Matching semantics
 

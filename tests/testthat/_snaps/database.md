@@ -22,3 +22,63 @@
       Error:
       ! Vectorscan/Hyperscan is not available in this build: vectorscan was installed with runtime stubs (VECTORSCAN_ALLOW_STUBS). Reinstall it without VECTORSCAN_ALLOW_STUBS on a supported platform.
 
+# print() describes an empty database
+
+    Code
+      print(hs_database())
+    Output
+      <hs_database: empty, block mode>
+        patterns: 0
+
+---
+
+    Code
+      print(hs_database(HS_MODE_STREAM))
+    Output
+      <hs_database: empty, stream mode>
+        patterns: 0
+
+# print() describes a compiled database
+
+    Code
+      print(db)
+    Output
+      <hs_database: compiled, block mode>
+        patterns: 3
+        size: <n> bytes
+
+---
+
+    Code
+      print(stream)
+    Output
+      <hs_database: compiled, stream mode>
+        patterns: 1
+        size: <n> bytes
+
+# print() describes a deserialised database
+
+    Code
+      print(restored)
+    Output
+      <hs_database: compiled, block mode>
+        patterns: 2
+        size: <n> bytes
+
+---
+
+    Code
+      print(bare)
+    Output
+      <hs_database: compiled, block mode>
+        patterns: unknown
+        size: <n> bytes
+
+# print() does not fail on a handle that is no longer valid
+
+    Code
+      print(readRDS(path))
+    Output
+      <hs_database: invalid, block mode>
+        the handle is no longer valid; compile or load it again
+
