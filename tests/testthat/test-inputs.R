@@ -34,6 +34,51 @@ test_that("offsets are byte offsets into UTF-8", {
   expect_equal(matches$to, 7)
 })
 
+test_that("byte offsets agree with gregexpr(useBytes = TRUE) on random UTF-8 (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(1120)
+
+  # One- to four-byte characters.
+  alphabet <- c(
+    "a",
+    "b",
+    " ",
+    "\u00e9",
+    "\u00fc",
+    "\u65e5",
+    "\u672c",
+    "\U0001F600"
+  )
+  x <- vapply(
+    1:300,
+    function(i) {
+      paste(sample(alphabet, sample(0:15, 1), TRUE), collapse = "")
+    },
+    character(1)
+  )
+  # None of them can overlap itself, so gregexpr()'s matches, which do not
+  # overlap, are every match Vectorscan reports.
+  patterns <- c("\u00e9", "a\u00fc", "\u65e5\u672c", "\U0001F600b", " ")
+  got <- hs_match(patterns, x, som = TRUE)
+  for (j in seq_along(patterns)) {
+    p <- patterns[[j]]
+    want <- do.call(
+      rbind,
+      lapply(seq_along(x), function(i) {
+        at <- as.vector(gregexpr(p, x[[i]], fixed = TRUE, useBytes = TRUE)[[1]])
+        if (at[[1]] == -1L) {
+          return(NULL)
+        }
+        data.frame(input = i, from = at - 1, to = at - 1 + nchar(p, "bytes"))
+      })
+    )
+    mine <- got[got$id == j - 1L, c("input", "from", "to")]
+    rownames(mine) <- NULL
+    expect_identical(mine, want, info = p)
+    expect_true(all(got$match[got$id == j - 1L] == p), info = p)
+  }
+})
+
 test_that("UTF-8 and Unicode property flags work", {
   skip_if_not(hs_available())
 
@@ -111,6 +156,52 @@ test_that("extended parameters change what matches", {
   expect_length(scan_with("abcd", NULL, "xx abd xx"), 0L)
   expect_equal(scan_with("abcd", hs_ext(hamming_distance = 1), "xx abxd xx"), 7)
   expect_length(scan_with("abcd", NULL, "xx abxd xx"), 0L)
+})
+
+test_that("edit and Hamming distance agree with adist() and a naive window (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(1121)
+
+  random <- function(chars, n) paste(sample(chars, n, TRUE), collapse = "")
+  x <- vapply(
+    1:200,
+    function(i) random(letters[1:4], sample(0:10, 1)),
+    character(1)
+  )
+  # A window of the pattern's width with at most `d` substitutions.
+  hamming <- function(s, p, d) {
+    n <- nchar(p)
+    if (nchar(s) < n) {
+      return(FALSE)
+    }
+    want <- strsplit(p, "")[[1]]
+    any(vapply(
+      seq_len(nchar(s) - n + 1L),
+      function(i) sum(strsplit(substr(s, i, i + n - 1L), "")[[1]] != want) <= d,
+      logical(1)
+    ))
+  }
+  for (round in 1:20) {
+    p <- random(letters[1:3], sample(3:5, 1))
+    d <- sample(1:2, 1)
+    edit <- hs_compile(hs_database(), p, ext = hs_ext(edit_distance = d))
+    substitutions <- hs_compile(
+      hs_database(),
+      p,
+      ext = hs_ext(hamming_distance = d)
+    )
+    info <- sprintf("%s within %d", p, d)
+    expect_identical(
+      hs_detect(edit, x),
+      as.vector(utils::adist(p, x, partial = TRUE) <= d),
+      info = info
+    )
+    expect_identical(
+      hs_detect(substitutions, x),
+      vapply(x, hamming, logical(1), p = p, d = d, USE.NAMES = FALSE),
+      info = info
+    )
+  }
 })
 
 test_that("a vectored scan equals a block scan of the concatenation (#33)", {

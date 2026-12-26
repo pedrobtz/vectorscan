@@ -56,6 +56,28 @@ test_that("hs_compile() takes flags as strings", {
   expect_identical(hs_detect(rules, c("ABC", "DEF")), c(TRUE, FALSE))
 })
 
+test_that("literal = TRUE agrees with grepl(fixed = TRUE) on metacharacters (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(112)
+
+  chars <- c(strsplit(".^$*+?()[]{}|\\/-", "")[[1]], "a", "b")
+  random <- function(n) paste(sample(chars, n, TRUE), collapse = "")
+  x <- vapply(1:500, function(i) random(sample(0:12, 1)), character(1))
+  patterns <- unique(vapply(
+    1:40,
+    function(i) random(sample(1:3, 1)),
+    character(1)
+  ))
+  per <- hs_detect(hs_compile(patterns, literal = TRUE), x, per_pattern = TRUE)
+  for (j in seq_along(patterns)) {
+    expect_identical(
+      unname(per[, j]),
+      grepl(patterns[[j]], x, fixed = TRUE),
+      info = patterns[[j]]
+    )
+  }
+})
+
 test_that("literal = TRUE matches the strings as written", {
   skip_if_not(hs_available())
 
