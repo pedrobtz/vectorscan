@@ -75,7 +75,8 @@ step("hs_capture", function() {
   stopifnot(identical(got$V2, c(NA, NA, "needle", NA, "needle")))
 })
 step("hs_info", function() {
-  stopifnot(grepl("Mode: BLOCK", format(hs_info(db))))
+  # fixed = TRUE: R's regex engine only warns when it runs out of memory.
+  stopifnot(grepl("Mode: BLOCK", hs_info(db), fixed = TRUE))
 })
 step("hs_serialize and hs_deserialize", function() {
   copy <- hs_deserialize(hs_serialize(db))

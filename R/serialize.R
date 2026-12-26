@@ -74,15 +74,24 @@ hs_deserialize <- function(bytes) {
 }
 
 # hs_database_info() reports e.g. "Version: 5.4.14 Features: AVX2 Mode: STREAM".
+# Read without a regular expression: R's regex engine only warns when it
+# runs out of memory, and a missed match must not become a mode of NA (#59).
 mode_from_info <- function(info) {
-  mode <- regmatches(info, regexpr("Mode: [A-Z]+", info))
-  switch(
-    sub("Mode: ", "", mode),
+  words <- if (length(info) == 1L) strsplit(info, " ", fixed = TRUE)[[1L]]
+  at <- match("Mode:", words)
+  mode <- if (is.na(at)) NA_character_ else words[at + 1L]
+  out <- c(
     BLOCK = HS_MODE_BLOCK,
     STREAM = HS_MODE_STREAM,
-    VECTORED = HS_MODE_VECTORED,
-    NA_integer_
-  )
+    VECTORED = HS_MODE_VECTORED
+  )[mode]
+  if (length(out) != 1L || is.na(out)) {
+    stop_vectorscan(sprintf(
+      "Vectorscan's database information names no known mode: \"%s\".",
+      paste(info, collapse = " ")
+    ))
+  }
+  unname(out)
 }
 
 #' Save a serialized database

@@ -18,6 +18,9 @@
   longjmps through Vectorscan, which left the database's scratch in use for
   every later scan, and nothing the C layer allocates leaks when an error
   or an interrupt cuts a call short (#29, #56).
+- `hs_deserialize()` reads the database's mode without a regular
+  expression, and fails if it cannot, instead of returning a database of
+  mode `NA` when R's regex engine ran out of memory (#59).
 - `?hs_deserialize` and `?hs_load` say that serialized databases are
   trusted input only: Vectorscan checks their header and checksum, not
   their bytecode.

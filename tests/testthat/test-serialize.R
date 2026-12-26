@@ -280,3 +280,31 @@ test_that("hs_load() straddles the pattern count against the file size (#37)", {
     }
   }
 })
+
+test_that("the mode is read from the database info, or refused (#59)", {
+  read <- vectorscan:::mode_from_info
+  expect_identical(
+    read("Version: 5.4.14 Features: AVX2 Mode: BLOCK"),
+    HS_MODE_BLOCK
+  )
+  expect_identical(
+    read("Version: 5.4.14 Features:  Mode: STREAM"),
+    HS_MODE_STREAM
+  )
+  expect_identical(
+    read("Version: 5.4.14 Features: AVX512 Mode: VECTORED"),
+    HS_MODE_VECTORED
+  )
+  # A mode that cannot be read is an error, not NA: R's regexpr() used to
+  # return no match on running out of memory, and the database became one
+  # of mode NA.
+  expect_error(
+    read("Version: 5.4.14 Features: AVX2"),
+    class = "vectorscan_error"
+  )
+  expect_error(
+    read("Version: 5.4.14 Mode: SIDEWAYS"),
+    class = "vectorscan_error"
+  )
+  expect_error(read(character()), class = "vectorscan_error")
+})
