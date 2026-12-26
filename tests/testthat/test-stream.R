@@ -110,7 +110,7 @@ test_that("streams need a stream-mode database", {
   db <- hs_database()
   hs_compile(db, "foo")
 
-  expect_error(hs_stream_open(db))
+  expect_error(hs_stream_open(db), class = "vectorscan_error_db_mode")
 })
 
 test_that("a stream stays on its database after a recompile (#26)", {
@@ -221,7 +221,11 @@ test_that("a stream a callback stopped refuses further scans (#73)", {
   # Closing frees it and returns no matches; then it is closed.
   expect_identical(nrow(hs_stream_close(stream)), 0L)
   expect_output(print(stream), "closed")
-  expect_error(hs_stream_scan(stream, "a"), "already closed")
+  expect_error(
+    hs_stream_scan(stream, "a"),
+    "already closed",
+    class = "vectorscan_error_argument"
+  )
 
   # Stopped, then closed with a callback: Vectorscan has nothing to report,
   # where an open stream reports the a$ match.
@@ -238,7 +242,8 @@ test_that("a stream a callback stopped refuses further scans (#73)", {
   stream <- hs_stream_open(db)
   expect_error(
     hs_stream_scan(stream, "a", callback = function(...) stop("transient")),
-    "transient"
+    "transient",
+    class = "simpleError"
   )
   expect_output(print(stream), "stopped")
   expect_error(

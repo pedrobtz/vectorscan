@@ -33,7 +33,8 @@ test_that("an error in a callback stops the scan and is reported", {
       calls <<- calls + 1L
       stop("boom")
     })),
-    "boom"
+    "boom",
+    class = "simpleError"
   )
   expect_equal(calls, 1L)
 })
@@ -214,7 +215,8 @@ test_that("warnings and messages from a callback reach the caller (#103)", {
           warning("before")
           stop("boom")
         }),
-        "boom"
+        "boom",
+        class = "simpleError"
       ),
       "before"
     )

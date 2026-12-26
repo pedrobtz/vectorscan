@@ -392,7 +392,7 @@ test_that("no match buffer outlives a failed call (#56)", {
   )
   for (call in calls) {
     .Call(vectorscan:::vctrsn_test_matches, TRUE)
-    expect_error(call(), "Injected failure")
+    expect_error(call(), "Injected failure", class = "simpleError")
     gc()
     expect_identical(live(), 0L)
     # The scratch is free again: the next scan returns its matches.

@@ -45,8 +45,7 @@ test_that("hs_save() and hs_load() round trip through a file", {
 
   db <- hs_database()
   hs_compile(db, c("foo", "bar"))
-  path <- tempfile(fileext = ".hsdb")
-  on.exit(unlink(path), add = TRUE)
+  path <- withr::local_tempfile(fileext = ".hsdb")
 
   expect_identical(hs_save(db, path), path)
   expect_true(file.exists(path))
@@ -60,9 +59,15 @@ test_that("corrupt serialized bytes are rejected", {
   hs_compile(db, "foo")
   bytes <- hs_serialize(db)
 
-  expect_error(hs_deserialize(raw()))
-  expect_error(hs_deserialize(bytes[seq_len(length(bytes) %/% 2)]))
-  expect_error(hs_deserialize(as.raw(rep(0x5a, 256))))
+  expect_error(hs_deserialize(raw()), class = "vectorscan_error_native")
+  expect_error(
+    hs_deserialize(bytes[seq_len(length(bytes) %/% 2)]),
+    class = "vectorscan_error_native"
+  )
+  expect_error(
+    hs_deserialize(as.raw(rep(0x5a, 256))),
+    class = "vectorscan_error_native"
+  )
 })
 
 test_that("only compiled databases can be serialized", {
@@ -103,9 +108,8 @@ test_that("hs_save() files are tagged and hs_load() reads plain files too", {
 
   db <- hs_database(HS_MODE_STREAM)
   hs_compile(db, "foo")
-  tagged <- tempfile()
-  plain <- tempfile()
-  on.exit(unlink(c(tagged, plain)), add = TRUE)
+  tagged <- withr::local_tempfile()
+  plain <- withr::local_tempfile()
 
   hs_save(db, tagged)
   expect_identical(readBin(tagged, "raw", 8L), charToRaw("VSCANRDB"))
@@ -121,8 +125,7 @@ test_that("damaged hs_save() files are rejected", {
 
   db <- hs_database()
   hs_compile(db, "foo")
-  path <- tempfile()
-  on.exit(unlink(path), add = TRUE)
+  path <- withr::local_tempfile()
   hs_save(db, path)
   good <- readBin(path, "raw", file.info(path)$size)
 
@@ -156,7 +159,7 @@ test_that("damaged hs_save() files are rejected", {
   expect_error(write_and_load(bad_mode), class = "vectorscan_error_file")
   expect_error(write_and_load(good[1:14]), class = "vectorscan_error_file")
   expect_error(write_and_load(good[1:18]), class = "vectorscan_error_file")
-  expect_error(write_and_load(good[1:34]))
+  expect_error(write_and_load(good[1:34]), class = "vectorscan_error_native")
 })
 
 test_that("every truncation and byte change of a serialized database is caught (#34)", {

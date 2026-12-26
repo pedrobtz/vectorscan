@@ -29,13 +29,17 @@ test_that("a pattern without groups still reports matches", {
 })
 
 test_that("invalid patterns are reported", {
-  expect_error(capture_many("(", "a"), "Invalid pattern")
+  expect_error(
+    capture_many("(", "a"),
+    "Invalid pattern",
+    class = "vectorscan_error_compile"
+  )
   expect_error(capture_many(c("a", "b"), "a"), class = "vectorscan_error")
   expect_error(capture_many("a", 1), class = "vectorscan_error")
 })
 
 test_that("capture_many() agrees with regexec(perl = TRUE)", {
-  set.seed(20260926)
+  withr::local_seed(20260926)
   patterns <- c(
     "(a+)(b*)",
     "^(\\w+)\\s+(\\d+)",

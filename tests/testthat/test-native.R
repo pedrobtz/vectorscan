@@ -89,7 +89,8 @@ test_that("compile errors report Vectorscan's message", {
   db <- hs_database()
   expect_error(
     hs_compile(db, c("ok", "(")),
-    "compile error at expression 1: Missing close parenthesis"
+    "compile error at expression 1: Missing close parenthesis",
+    class = "vectorscan_error_compile"
   )
 })
 

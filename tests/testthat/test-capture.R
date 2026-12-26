@@ -72,5 +72,9 @@ test_that("inputs are validated", {
     "2 capture groups but `proto` has 5",
     class = "vectorscan_error"
   )
-  expect_error(hs_capture("(a", "a"), "Invalid pattern")
+  expect_error(
+    hs_capture("(a", "a"),
+    "Invalid pattern",
+    class = "vectorscan_error_compile"
+  )
 })

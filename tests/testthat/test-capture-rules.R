@@ -105,7 +105,8 @@ test_that("rules without groups, and zero-length input", {
 test_that("rule sets are validated", {
   expect_error(
     hs_capture(c("(?<pattern>a)", "b"), "a"),
-    "cannot be called `pattern`"
+    "cannot be called `pattern`",
+    class = "vectorscan_error_argument"
   )
   expect_error(hs_capture(c("a", NA), "a"), class = "vectorscan_error")
 })
