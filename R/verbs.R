@@ -16,8 +16,19 @@
 #' possibly named, or a rules data frame). Given patterns, `hs_match()` and
 #' `hs_extract()` compile them with [HS_FLAG_SOM_LEFTMOST] so that start
 #' offsets, and hence the matched text, are known; pass `som = FALSE` to skip
-#' that. Given a database, start offsets exist only for patterns compiled
-#' with that flag, and `from` and `match` are `NA` for the others.
+#' that. Vectorscan cannot combine that flag with [HS_FLAG_SINGLEMATCH],
+#' [HS_FLAG_PREFILTER], [HS_FLAG_QUIET] or [HS_FLAG_COMBINATION], nor give it
+#' to the sub-expressions of a combination, so those patterns are compiled
+#' without it. Given a database, start offsets exist only for patterns
+#' compiled with that flag. `from` and `match` are `NA` for the others.
+#'
+#' Vectorscan reports only the id of the pattern that matched, so
+#' `hs_match()`, `hs_extract()` and `per_pattern = TRUE` need each pattern
+#' to have its own id: given patterns or a database in which two patterns
+#' share an id, they fail with an error of class
+#' `vectorscan_error_duplicate_ids`. `per_pattern = TRUE` also needs the
+#' database's pattern ids, which a database deserialized without them lacks
+#' (`vectorscan_error_unknown_ids`).
 #'
 #' Offsets are zero-based byte offsets into the UTF-8 encoding of each
 #' element: `from` is where the match starts and `to` where it ends, so the
@@ -31,8 +42,12 @@
 #' @section Encodings and invalid UTF-8:
 #' Each element is scanned as the bytes of its UTF-8 form: latin1 and other
 #' native strings are translated first, and strings marked `"bytes"` are
-#' scanned as their bytes, untranslated. When a pattern is compiled with
-#' [HS_FLAG_UTF8] (or a database's flags are unknown, as after
+#' scanned as their bytes, untranslated. A native string that the session's
+#' locale cannot translate (any non-ASCII string in the C locale, for
+#' example, such as a line [readLines()] read from a UTF-8 file there) is
+#' scanned as its bytes too, as if it were marked `"bytes"`. When a pattern
+#' is compiled with [HS_FLAG_UTF8] or starts with `(*UTF8)` or `(*UTF)` (or
+#' a database's flags are unknown, as after
 #' [hs_deserialize()] of bytes without their attributes), every element must
 #' be valid UTF-8, as [validUTF8()] has it: Vectorscan's results on invalid
 #' UTF-8 are undefined. Otherwise the call fails, before anything is scanned,
@@ -44,19 +59,24 @@
 #'
 #' @param patterns A compiled block-mode `hs_database`, or patterns to compile
 #'   (see Details).
-#' @param x A character vector to scan.
-#' @param per_pattern For `hs_detect()` and `hs_count()`: return a matrix with
-#'   one column per pattern instead of one value per element.
-#' @param som For `hs_match()` and `hs_extract()` when `patterns` are
-#'   compiled on the fly: request start-of-match offsets.
+#' @param x A character vector to scan, of at most `.Machine$integer.max`
+#'   elements.
+#' @param per_pattern `TRUE` or `FALSE`. For `hs_detect()` and `hs_count()`:
+#'   return a matrix with one column per pattern instead of one value per
+#'   element.
+#' @param som `TRUE` or `FALSE`. For `hs_match()` and `hs_extract()` when
+#'   `patterns` are compiled on the fly: request start-of-match offsets.
 #' @return
 #' * `hs_detect()`: a logical vector the length of `x`, or with
 #'   `per_pattern = TRUE` a logical matrix with a column per pattern.
 #' * `hs_count()`: an integer vector, or an integer matrix.
 #' * `hs_match()`: a data frame with columns `input` (index into `x`), `id`,
 #'   `pattern` (the pattern's name, or the expression if it has none),
-#'   `from`, `to` and `match`.
-#' * `hs_extract()`: a list the length of `x` of character vectors.
+#'   `from`, `to` and `match`. A `match` that is valid UTF-8 is marked
+#'   `"UTF-8"`; one that is not (a match that ends inside a character,
+#'   without [HS_FLAG_UTF8]) is marked `"bytes"`.
+#' * `hs_extract()`: a list the length of `x` of character vectors, marked
+#'   as `hs_match()`'s `match` is.
 #' @name hs_verbs
 #' @examples
 #' if (hs_available()) {
@@ -77,10 +97,11 @@ NULL
 #' @rdname hs_verbs
 #' @export
 hs_detect <- function(patterns, x, per_pattern = FALSE) {
+  check_flag(per_pattern, "per_pattern")
   database <- verb_database(patterns, som = FALSE)
-  check_verb_input(x)
+  x <- check_verb_input(x)
 
-  if (!isTRUE(per_pattern)) {
+  if (!per_pattern) {
     matches <- scan_many(database, x, first_only = TRUE)
     out <- seq_along(x) %in% matches$input
     out[is.na(x)] <- NA
@@ -93,10 +114,11 @@ hs_detect <- function(patterns, x, per_pattern = FALSE) {
 #' @rdname hs_verbs
 #' @export
 hs_count <- function(patterns, x, per_pattern = FALSE) {
+  check_flag(per_pattern, "per_pattern")
   database <- verb_database(patterns, som = FALSE)
-  check_verb_input(x)
+  x <- check_verb_input(x)
 
-  if (!isTRUE(per_pattern)) {
+  if (!per_pattern) {
     matches <- scan_many(database, x, first_only = FALSE)
     out <- tabulate(matches$input, nbins = length(x))
     out[is.na(x)] <- NA_integer_
@@ -109,8 +131,10 @@ hs_count <- function(patterns, x, per_pattern = FALSE) {
 #' @rdname hs_verbs
 #' @export
 hs_match <- function(patterns, x, som = TRUE) {
+  check_flag(som, "som")
   database <- verb_database(patterns, som = som)
-  check_verb_input(x)
+  check_distinct_ids(database)
+  x <- check_verb_input(x)
 
   matches <- scan_many(database, x, first_only = FALSE)
   from <- normalize_match_from(database, matches$id, matches$from)
@@ -143,7 +167,7 @@ verb_database <- function(patterns, som) {
   if (is_hs_database(patterns)) {
     check_database(patterns, compiled = TRUE)
     if (!identical(bitwAnd(patterns$mode, HS_MODE_BLOCK), HS_MODE_BLOCK)) {
-      stop_vectorscan(
+      stop_argument(
         "`patterns` must be a block-mode database; use hs_stream_scan() or hs_scan_vector() for the other modes.",
         class = "vectorscan_error_mode"
       )
@@ -152,19 +176,18 @@ verb_database <- function(patterns, som) {
   }
 
   if (!is.character(patterns) && !is.data.frame(patterns)) {
-    stop_vectorscan(
+    stop_argument(
       "`patterns` must be an `hs_database`, a character vector or a rules data frame."
     )
   }
 
-  rules <- normalize_rules(patterns, NULL, NULL)
   flags <- if (is.data.frame(patterns) && "flags" %in% names(patterns)) {
     normalize_flags(patterns$flags)
   } else {
     HS_FLAG_NONE
   }
-  if (isTRUE(som)) {
-    flags <- bitwOr(flags, HS_FLAG_SOM_LEFTMOST)
+  if (som) {
+    flags <- with_som(flags, patterns)
   }
 
   database <- hs_database()
@@ -177,11 +200,80 @@ verb_database <- function(patterns, som) {
   database
 }
 
+# HS_FLAG_SOM_LEFTMOST added to the flags of every rule that can take it
+# (#88): Vectorscan refuses it with HS_FLAG_SINGLEMATCH, HS_FLAG_PREFILTER,
+# HS_FLAG_QUIET and HS_FLAG_COMBINATION, and on a combination's
+# sub-expressions (the ids its logical expression names).
+with_som <- function(flags, patterns) {
+  n <- if (is.data.frame(patterns)) nrow(patterns) else length(patterns)
+  flags <- rep_len(flags, n)
+  no_som <- Reduce(
+    bitwOr,
+    c(
+      HS_FLAG_SINGLEMATCH,
+      HS_FLAG_PREFILTER,
+      HS_FLAG_QUIET,
+      HS_FLAG_COMBINATION
+    )
+  )
+  ok <- bitwAnd(flags, no_som) == 0L
+  combination <- bitwAnd(flags, HS_FLAG_COMBINATION) != 0L
+  if (any(combination) && is.data.frame(patterns)) {
+    expressions <- as.character(patterns$pattern)
+    ids <- if ("id" %in% names(patterns)) {
+      patterns$id
+    } else {
+      seq_len(n) - 1L
+    }
+    referenced <- unlist(regmatches(
+      expressions[combination],
+      gregexpr("[0-9]+", expressions[combination])
+    ))
+    ok <- ok & !ids %in% as.numeric(referenced)
+  }
+  flags[ok] <- bitwOr(flags[ok], HS_FLAG_SOM_LEFTMOST)
+  flags
+}
+
+# The longest character vector the verbs take: the C layer tags each match
+# with its element's index as an int (#105). A function, so the tests can
+# lower it.
+verb_input_limit <- function() .Machine$integer.max
+
+# `x` as the verbs scan it: a character vector, with native strings the
+# locale cannot translate marked "bytes" (#82).
 check_verb_input <- function(x) {
   if (!is.character(x)) {
-    stop_vectorscan("`x` must be a character vector.")
+    stop_argument("`x` must be a character vector.")
   }
-  invisible(x)
+  if (length(x) > verb_input_limit()) {
+    stop_vectorscan(
+      sprintf(
+        "`x` must have at most %.0f elements; scan it in parts.",
+        verb_input_limit()
+      ),
+      class = "vectorscan_error_input_length"
+    )
+  }
+  untranslatable_as_bytes(x)
+}
+
+# The verbs that say which pattern matched need each pattern to have its own
+# id: Vectorscan reports only the id (#74).
+check_distinct_ids <- function(database) {
+  repeated <- duplicate_ids(database)
+  if (length(repeated) > 0L) {
+    stop_argument(
+      sprintf(
+        "Patterns share the id%s %s, and Vectorscan reports only the id, so the result cannot say which of them matched. Give each pattern its own id, or use hs_detect() or hs_count() without `per_pattern`.",
+        if (length(repeated) == 1L) "" else "s",
+        paste(repeated, collapse = ", ")
+      ),
+      class = "vectorscan_error_duplicate_ids",
+      ids = repeated
+    )
+  }
+  invisible(database)
 }
 
 # Invalid UTF-8 in `x` is refused, in C before anything is scanned, when
@@ -198,11 +290,18 @@ scan_many <- function(database, x, first_only) {
 }
 
 count_matrix <- function(database, x) {
-  matches <- scan_many(database, x, first_only = FALSE)
   ids <- database$pattern_ids
   if (length(ids) == 0L) {
-    ids <- sort(unique(matches$id))
+    stop_argument(
+      paste(
+        "`per_pattern = TRUE` needs the database's pattern ids, and this one was deserialized without them.",
+        "Keep them with hs_save() and hs_load(), or keep the attributes of hs_serialize()'s bytes (do not drop them with as.vector())."
+      ),
+      class = "vectorscan_error_unknown_ids"
+    )
   }
+  check_distinct_ids(database)
+  matches <- scan_many(database, x, first_only = FALSE)
 
   out <- matrix(0L, nrow = length(x), ncol = length(ids))
   if (length(matches$input) > 0L) {
@@ -232,8 +331,9 @@ pattern_labels <- function(database, ids) {
   labels
 }
 
-# Slice each match out of the UTF-8 bytes of its element. NA where the start
-# offset is unknown.
+# Slice each match out of the bytes its element was scanned as. NA where
+# the start offset is unknown. A slice is marked UTF-8 only when it is
+# valid UTF-8, else "bytes" (#90).
 slice_matches <- function(x, input, from, to) {
   out <- rep(NA_character_, length(input))
   ok <- !is.na(from)
@@ -257,6 +357,8 @@ slice_matches <- function(x, input, from, to) {
     to[ok],
     USE.NAMES = FALSE
   )
-  Encoding(out) <- "UTF-8"
+  valid <- validUTF8(out)
+  Encoding(out[valid]) <- "UTF-8"
+  Encoding(out[!valid]) <- "bytes"
   out
 }

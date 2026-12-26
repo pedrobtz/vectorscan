@@ -78,3 +78,7 @@ proto <- data.frame(
   line = integer(),
   text = character()
 )
+
+skip_without_pcre2 <- function() {
+  skip_if(is.null(vectorscan:::pcre2_info()), "built without PCRE2")
+}

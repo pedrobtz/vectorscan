@@ -9,16 +9,25 @@ hs_save(database, path)
 \arguments{
 \item{database}{A compiled \code{hs_database}.}
 
-\item{path}{File path to write.}
+\item{path}{File path to write. If it cannot be written, the error has
+class \code{vectorscan_error_file}.}
 }
 \value{
 \code{path}, invisibly.
 }
 \description{
-Writes the database together with its pattern ids and flags, so that
-\code{\link[=hs_load]{hs_load()}} restores it exactly. The file starts with the 8-byte tag
-\code{VSCANRDB}, a format version and the pattern metadata, followed by the
-bytes \code{\link[=hs_serialize]{hs_serialize()}} returns.
+Writes the database together with what \code{\link[=hs_serialize]{hs_serialize()}} attaches to it:
+its pattern ids, its pattern flags and its compile mode (with a
+stream-mode database's start-of-match horizon), so that \code{\link[=hs_load]{hs_load()}}
+gives a database that matches, reports start offsets and takes more
+patterns as the original does. The expressions and pattern names are not
+kept: the loaded database labels its matches by id.
+}
+\details{
+The file starts with the 8-byte tag \code{VSCANRDB}, a format version (2),
+the pattern count, the mode and the pattern ids and flags, followed by
+the bytes \code{\link[=hs_serialize]{hs_serialize()}} returns. \code{\link[=hs_load]{hs_load()}} also reads version 1
+files, which have no mode.
 }
 \examples{
 if (hs_available()) {

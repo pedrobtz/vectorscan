@@ -10,25 +10,54 @@ classes sit in front of it:
 }
 \details{
 \itemize{
-\item \code{vectorscan_error_compile}: a pattern did not compile. The condition has
-fields \code{expression} (the zero-based index of the offending pattern) and
-\code{reason} (Vectorscan's message).
+\item \code{vectorscan_error_argument}: an argument is not what the function takes
+(the wrong type, length or range, a missing value, an integer outside
+R's integer range, \code{TRUE} or \code{FALSE} expected). Some argument errors
+carry a more specific class in front of this one:
+\itemize{
+\item \code{vectorscan_error_mode}: a \code{mode} without exactly one of the base
+modes, or a database of the wrong mode for the call;
+\item \code{vectorscan_error_platform}: \code{platform} given to \code{\link[=hs_database]{hs_database()}};
+\item \code{vectorscan_error_flags}: an unknown flag letter or name in
+\code{\link[=hs_flags]{hs_flags()}};
+\item \code{vectorscan_error_duplicate_ids}: patterns that share an id where the
+result needs to tell them apart (a verb's \code{pattern} labels or
+\code{per_pattern} columns), with field \code{ids} (the repeated ids);
+\item \code{vectorscan_error_unknown_ids}: \code{per_pattern = TRUE} on a database
+whose pattern ids are unknown (deserialized without them).
+}
+\item \code{vectorscan_error_compile}: a pattern did not compile. For Vectorscan
+the condition has fields \code{expression} (the zero-based index of the
+offending pattern) and \code{reason} (Vectorscan's message).
 \item \code{vectorscan_error_native}: any other error returned by the Vectorscan
 library, with fields \code{code} and \code{operation}, and one class per error
 code: \code{vectorscan_error_invalid}, \verb{_nomem}, \verb{_scan_terminated},
-\verb{_db_version}, \verb{_db_platform}, \verb{_db_mode} (for example, a stream opened
-on a block-mode database), \verb{_bad_align}, \verb{_bad_alloc},
+\verb{_compiler}, \verb{_db_version}, \verb{_db_platform}, \verb{_db_mode} (for example, a
+stream opened on a block-mode database), \verb{_bad_align}, \verb{_bad_alloc},
 \verb{_scratch_in_use}, \verb{_arch}, \verb{_insufficient_space} and \verb{_unknown}.
+\item \code{vectorscan_error_nomem}: memory ran out, in Vectorscan or while the
+package collected the matches.
 \item \code{vectorscan_error_invalid_utf8}: an element of the input is not valid
 UTF-8 and the patterns are matched as UTF-8 (a pattern has
-\link{HS_FLAG_UTF8}, the database's flags are unknown, or the call is
-\code{\link[=hs_capture]{hs_capture()}}). Nothing is scanned. The condition has fields \code{index}
-(every invalid element) and \code{byte} (the 1-based position of the first
-invalid byte in the first of them), and its message names the
-one-line ways to make those elements \code{NA} or to repair them.
-\item \code{vectorscan_error_mode}, \code{vectorscan_error_platform} and
-\code{vectorscan_error_unavailable}: invalid arguments and builds without
-Vectorscan.
+\link{HS_FLAG_UTF8} or starts with \verb{(*UTF8)} or \verb{(*UTF)}, the database's
+flags are unknown, or the call is \code{\link[=hs_capture]{hs_capture()}}). Nothing is scanned.
+The condition has fields \code{index} (every invalid element) and \code{byte}
+(the 1-based position of the first invalid byte in the first of them),
+and its message names the one-line ways to make those elements \code{NA} or
+to repair them.
+\item \code{vectorscan_error_input_length}: input longer than a scan can take (a
+raw vector over 2^32 - 1 bytes, or a character vector over
+\code{.Machine$integer.max} elements for the verbs).
+\item \code{vectorscan_error_invalid_handle}: a database, stream or capture
+pattern whose native pointer is gone (restored by \code{\link[=readRDS]{readRDS()}} or
+\code{\link[=load]{load()}}); compile or load it again.
+\item \code{vectorscan_error_file}: \code{\link[=hs_save]{hs_save()}}, \code{\link[=hs_load]{hs_load()}} or
+\code{\link[=hs_read_patterns]{hs_read_patterns()}} cannot read or write the file, or it is not a
+valid database file; the field \code{path} names it.
+\item \code{vectorscan_error_pattern_file}: a line of a pattern file cannot be
+read; the field \code{line} is its line number.
+\item \code{vectorscan_error_unavailable}: the build has no Vectorscan (or, for
+\code{\link[=hs_capture]{hs_capture()}}, no PCRE2).
 }
 
 An error raised inside a match callback is not wrapped: the scan stops

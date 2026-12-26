@@ -116,8 +116,16 @@ test_that("the message writes element numbers in full", {
     vectorscan:::stop_invalid_utf8(c(2, 1e7), 1, "data[[2]]", "unknown"),
     error = identity
   )
-  expect_match(conditionMessage(err), "the first, element 2, at byte 1", fixed = TRUE)
-  expect_match(conditionMessage(err), "data[!validUTF8(data)] <- NA", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "the first, element 2, at byte 1",
+    fixed = TRUE
+  )
+  expect_match(
+    conditionMessage(err),
+    "data[!validUTF8(data)] <- NA",
+    fixed = TRUE
+  )
 })
 
 test_that("a database with unknown flags is scanned as UTF-8", {
@@ -338,7 +346,15 @@ test_that("ASCII, NA and zero-length input pass the check unchanged", {
   x <- c("abc", NA, "")
   expect_identical(vectorscan:::scan_subjects(x, "utf8"), x)
   expect_identical(vectorscan:::scan_subjects(character(), "utf8"), character())
-  expect_identical(vectorscan:::scan_subjects(bad, "none"), bad)
+  # Unchecked input keeps its bytes. In a UTF-8 session it comes back as it
+  # is; in a locale that cannot translate it, marked "bytes" (#82).
+  out <- vectorscan:::scan_subjects(bad, "none")
+  expect_identical(lapply(out, charToRaw), lapply(bad, charToRaw))
+  if (l10n_info()[["UTF-8"]]) {
+    expect_identical(out, bad)
+  } else {
+    expect_identical(Encoding(out), rep("bytes", length(bad)))
+  }
 })
 
 test_that("no match buffer outlives a failed call (#56)", {

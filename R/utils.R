@@ -30,22 +30,32 @@ hs_version <- function() {
   .Call(vctrsn_hs_version)
 }
 
-check_integerish <- function(x, name, len = NULL, allow_na = FALSE) {
+# Whole numbers that fit R's integer type, as integers. A value outside
+# [-.Machine$integer.max, .Machine$integer.max], or not finite, would become
+# NA in as.integer() with only a warning, so it is refused (#78).
+check_integerish <- function(x, name, len = NULL) {
   if (!is.numeric(x)) {
-    stop_vectorscan(sprintf("`%s` must be numeric.", name))
+    stop_argument(sprintf("`%s` must be numeric.", name))
   }
 
   if (!is.null(len) && length(x) != len) {
-    stop_vectorscan(sprintf("`%s` must have length %d.", name, len))
+    stop_argument(sprintf("`%s` must have length %d.", name, len))
   }
 
-  if (!allow_na && anyNA(x)) {
-    stop_vectorscan(sprintf("`%s` must not contain missing values.", name))
+  if (anyNA(x)) {
+    stop_argument(sprintf("`%s` must not contain missing values.", name))
   }
 
-  finite <- is.finite(x)
-  if (any(finite & x != floor(x))) {
-    stop_vectorscan(sprintf("`%s` must contain whole numbers.", name))
+  if (any(!is.finite(x)) || any(abs(x) > .Machine$integer.max)) {
+    stop_argument(sprintf(
+      "`%s` must be within R's integer range (at most %d in absolute value).",
+      name,
+      .Machine$integer.max
+    ))
+  }
+
+  if (any(x != floor(x))) {
+    stop_argument(sprintf("`%s` must contain whole numbers.", name))
   }
 
   as.integer(x)
@@ -53,7 +63,16 @@ check_integerish <- function(x, name, len = NULL, allow_na = FALSE) {
 
 check_nonnegative <- function(x, name) {
   if (any(x < 0, na.rm = TRUE)) {
-    stop_vectorscan(sprintf("`%s` must be non-negative.", name))
+    stop_argument(sprintf("`%s` must be non-negative.", name))
+  }
+
+  x
+}
+
+# A logical argument: TRUE or FALSE, nothing else (#92).
+check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    stop_argument(sprintf("`%s` must be TRUE or FALSE.", name))
   }
 
   x
@@ -65,7 +84,7 @@ recycle_or_check <- function(x, n, name) {
   } else if (length(x) == n) {
     x
   } else {
-    stop_vectorscan(sprintf("`%s` must have length 1 or %d.", name, n))
+    stop_argument(sprintf("`%s` must have length 1 or %d.", name, n))
   }
 }
 
@@ -102,7 +121,7 @@ as_hs_raw <- function(data, name = "data", check = "none") {
     return(charToRaw(scan_subjects(data, check, name)))
   }
 
-  stop_vectorscan(sprintf("`%s` must be a raw vector or a string.", name))
+  stop_argument(sprintf("`%s` must be a raw vector or a string.", name))
 }
 
 as_hs_raw_list <- function(data, name = "data", check = "none") {
@@ -112,7 +131,7 @@ as_hs_raw_list <- function(data, name = "data", check = "none") {
 
   if (is.character(data)) {
     if (anyNA(data)) {
-      stop_vectorscan(sprintf("`%s` must not contain missing strings.", name))
+      stop_argument(sprintf("`%s` must not contain missing strings.", name))
     }
     return(lapply(scan_subjects(data, check, name), charToRaw))
   }
@@ -123,13 +142,13 @@ as_hs_raw_list <- function(data, name = "data", check = "none") {
     }))
   }
 
-  stop_vectorscan(
+  stop_argument(
     sprintf("`%s` must be a raw vector, character vector, or list.", name)
   )
 }
 
 # The PCRE2 behind hs_capture(): list(version, jit, source), or NULL when the
-# package was built without one. Internal until hs_capture() exists (M3).
+# package was built without one.
 pcre2_info <- function() {
   .Call(vctrsn_pcre2_info)
 }

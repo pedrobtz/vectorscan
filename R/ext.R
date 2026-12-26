@@ -1,10 +1,18 @@
 #' Create extended expression parameters
 #'
-#' `hs_ext()` creates extended compile parameters for one expression.
+#' `hs_ext()` creates extended compile parameters for one expression. Each
+#' is a non-negative whole number, at most 2^53, or `NULL` to leave it unset.
 #'
-#' @param min_offset,max_offset,min_length Optional non-negative offsets.
-#' @param edit_distance,hamming_distance Optional non-negative distances.
-#' @return An object that can be passed to `hs_compile()` through `ext`.
+#' @param min_offset,max_offset Optional bounds on the end offset of a match:
+#'   it must end at least `min_offset` and at most `max_offset` bytes into
+#'   the data.
+#' @param min_length Optional minimum length of a match in bytes, from its
+#'   start to its end.
+#' @param edit_distance,hamming_distance Optional distances: a match may be
+#'   within this many edits (insertions, deletions, substitutions) or
+#'   substitutions of the expression.
+#' @return An object of class `hs_ext`, for `hs_compile()`'s `ext` argument
+#'   or a rules data frame's `ext` column.
 #' @export
 #' @examples
 #' hs_ext(min_length = 3)
@@ -60,20 +68,20 @@ normalize_ext_value <- function(x, name) {
   # Offsets are 64-bit in Vectorscan, so values past .Machine$integer.max
   # are kept as doubles rather than turned into NA by as.integer().
   if (!is.numeric(x)) {
-    stop_vectorscan(sprintf("`%s` must be numeric.", name))
+    stop_argument(sprintf("`%s` must be numeric.", name))
   }
   if (length(x) != 1L) {
-    stop_vectorscan(sprintf("`%s` must have length 1.", name))
+    stop_argument(sprintf("`%s` must have length 1.", name))
   }
   if (is.na(x)) {
-    stop_vectorscan(sprintf("`%s` must not contain missing values.", name))
+    stop_argument(sprintf("`%s` must not contain missing values.", name))
   }
   if (x != floor(x)) {
-    stop_vectorscan(sprintf("`%s` must contain whole numbers.", name))
+    stop_argument(sprintf("`%s` must contain whole numbers.", name))
   }
   check_nonnegative(x, name)
   if (x > 2^53) {
-    stop_vectorscan(sprintf("`%s` must be at most 2^53.", name))
+    stop_argument(sprintf("`%s` must be at most 2^53.", name))
   }
   x
 }
@@ -88,14 +96,14 @@ normalize_ext_list <- function(ext, n) {
   }
 
   if (!is.list(ext)) {
-    stop_vectorscan("`ext` must be an `hs_ext()` object or list of them.")
+    stop_argument("`ext` must be an `hs_ext()` object or list of them.")
   }
 
   ext <- recycle_or_check(ext, n, "ext")
   ext[vapply(ext, is.null, logical(1))] <- list(hs_ext())
   bad <- !vapply(ext, inherits, logical(1), "hs_ext")
   if (any(bad)) {
-    stop_vectorscan("Every element of `ext` must be an `hs_ext()` object.")
+    stop_argument("Every element of `ext` must be an `hs_ext()` object.")
   }
 
   ext
