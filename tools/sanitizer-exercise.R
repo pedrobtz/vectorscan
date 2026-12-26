@@ -539,7 +539,7 @@ if (!is.null(vectorscan:::pcre2_info())) {
     got <- hs_capture(cp, wide)
     check(
       paste("interpreter over many elements:", cp$pattern),
-      identical(got$V2, substring(wide, 3L)) && all(got$V1 == "k")
+      identical(got$V2, substring(wide, 3L, nchar(wide))) && all(got$V1 == "k")
     )
   }
   rm(wide)
@@ -551,7 +551,8 @@ if (!is.null(vectorscan:::pcre2_info())) {
     got <- hs_capture("^(a(?1)?b)(\\d*)$", deep)
     check(
       "JIT-stack retry",
-      identical(got$V2, substring(deep, 6001L)) && all(got$V1 == head)
+      identical(got$V2, substring(deep, 6001L, nchar(deep))) &&
+        all(got$V1 == head)
     )
     rm(deep, got)
   }
