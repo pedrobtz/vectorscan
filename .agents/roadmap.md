@@ -52,7 +52,9 @@ else was tuned.
 | 1 | [Build health](#stage-1--build-health) | full | [#43](https://github.com/pedrobtz/vectorscan/issues/43) | [#51](https://github.com/pedrobtz/vectorscan/pull/51) | 2026-12-25 |
 | 2 | [Vectorscan 5.4.14](#stage-2--vectorscan-5414) | full | [#44](https://github.com/pedrobtz/vectorscan/issues/44) | [#52](https://github.com/pedrobtz/vectorscan/pull/52) | 2026-12-26 |
 | 3 | [API finish](#stage-3--api-finish) | quick | [#45](https://github.com/pedrobtz/vectorscan/issues/45) | [#53](https://github.com/pedrobtz/vectorscan/pull/53) | 2026-12-26 |
-| 4 | [Assurance](#stage-4--assurance) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |
+| 4a | [Lifecycle, limits and oracles](#stage-4a--lifecycle-limits-and-oracles) | quick | [#46](https://github.com/pedrobtz/vectorscan/issues/46) | | |
+| 4b | [Native checks](#stage-4b--native-checks) | quick | [#54](https://github.com/pedrobtz/vectorscan/issues/54) | | |
+| 4c | [C tests, mutation and fuzz](#stage-4c--c-tests-mutation-and-fuzz) | quick | [#55](https://github.com/pedrobtz/vectorscan/issues/55) | | |
 | 5 | [Full CI](#stage-5--full-ci) | full | [#47](https://github.com/pedrobtz/vectorscan/issues/47) | | |
 | 6 | [v0.1.0 readiness](#stage-6--v010-readiness) | full | [#48](https://github.com/pedrobtz/vectorscan/issues/48) | | |
 | 7 | [Review](#stage-7--review) | full | [#49](https://github.com/pedrobtz/vectorscan/issues/49) | | |
@@ -248,7 +250,15 @@ built around them, and printing a database says what it holds.
 
 **Design.** [§3](design.md#3-api).
 
-## Stage 4 — Assurance
+## Stage 4 split of 2026-12-26
+
+Stage 4 (Assurance) had fourteen issues, four new workflows, a C test
+binary and three fuzz harnesses: too much for one pull request. It was
+split into 4a, 4b and 4c with the maintainer's approval. The later stages
+keep their numbers. #35 (invalid UTF-8) and the fuzz scope wait for an
+expert recommendation; #35 joins 4a or 4b once that is settled.
+
+## Stage 4a — Lifecycle, limits and oracles
 
 **Issue.** [#46](https://github.com/pedrobtz/vectorscan/issues/46),
 sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
@@ -256,44 +266,26 @@ sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
 **CI.** `quick`. The stream fix (#26) changes a handle, so dispatch
 gctorture at step 100 on the branch before merging it.
 
-**Goal.** Every row of `.agents/assurance.md` for the kinds `compiled`,
-`untrusted-input` and `lifecycle` is filled, and the required checks are
-wired.
+**Goal.** The `lifecycle` rows and the oracle and limit gaps of
+`.agents/assurance.md` are filled, and the stream no longer outlives the
+database it was opened on.
 
 **Work.**
 
-- Wire `alloc-failure.yml`
-  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)), and fix the
-  `R_Realloc()` in the match callback (src/vectorscan.c:272), which can
-  longjmp through `hs_scan()`: collect into `malloc()`ed buffers with a
-  failure flag, as `vctrsn_hs_scan_many()` does.
-- Wire `analyzers.yml`
-  ([#28](https://github.com/pedrobtz/vectorscan/issues/28)).
-- C tests outside R and `mutation.yml` over them
-  ([#30](https://github.com/pedrobtz/vectorscan/issues/30)).
-- `fuzz.yml` with harnesses that carry an oracle, and a `reach-floor`
-  ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
-  [#32](https://github.com/pedrobtz/vectorscan/issues/32)).
 - Fix the stream left on a freed database after a recompile
-  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)).
+  ([#26](https://github.com/pedrobtz/vectorscan/issues/26)), and check
+  the sibling handles (database, scratch, stream) for the same bug.
 - Refuse raw inputs of 4 GiB or more instead of truncating them
-  (src/vectorscan.c:493, 513, 564;
+  (src/vectorscan.c:501, 521, 572;
   [#36](https://github.com/pedrobtz/vectorscan/issues/36)), and the
   Limits row that goes with it.
-- Decide and implement invalid UTF-8 under `HS_FLAG_UTF8`
-  ([#35](https://github.com/pedrobtz/vectorscan/issues/35),
-  [§13](design.md#13-open-questions)).
-- The remaining oracle gaps: #33, #34, #37, #38, #39, #40 and #41.
-- Read the mutation survivors and the fuzz-reach and native-coverage gap
-  lists, and file the ones that are missing oracles.
+- The oracle gaps #33, #34, #37, #38, #39, #40 and #41.
 
 **Tests.** One per gap issue, as each issue names it:
 
 - vectored scans: block scan of the concatenation, `test-inputs.R` (#33);
 - damaged serialized databases: exhaustive truncation and byte changes,
   `test-serialize.R` (#34);
-- invalid UTF-8: `validUTF8()`, `test-inputs.R` and `test-capture-rules.R`
-  (#35);
 - 4 GiB: `2^32 - 2`, `2^32 - 1`, `2^32` bytes behind an opt-in variable,
   `test-inputs.R` (#36);
 - `hs_load()` count: the file-size boundary and either side,
@@ -305,17 +297,12 @@ wired.
   `HS_MODE_SOM_HORIZON_SMALL`, `test-stream.R` (#40);
 - handles: state-transition tests, `test-lifecycle.R` (#41);
 - stream after recompile: the original database's match, after `gc()`,
-  `test-stream.R` and the ASan exerciser (#26);
-- alloc-failure: a scan after a failed allocation returns the right
-  matches, `alloc-failure.yml` (#29).
+  `test-stream.R` and the ASan exerciser (#26).
 
 **Exit criteria.**
 
-- `assurance.yaml` is green, and every `gap #<issue>` in
-  `.agents/assurance.md` is closed or moved under "After 0.1.0" here with
-  a reason.
-- `alloc-failure`, `analyzers`, `mutation` and `fuzz` run from
-  `.github/workflows/`, and their rows are `done`.
+- `assurance.yaml` is green, and the rows of #26, #33, #34 and #36 to
+  #41 in `.agents/assurance.md` name their tests.
 - Each test above exists, compares against its oracle and was seen to
   fail.
 - A step-100 gctorture run dispatched on the branch is green before the
@@ -324,6 +311,83 @@ wired.
 **Design.** [§4](design.md#4-objects-and-their-lifetimes),
 [§5](design.md#5-matching-semantics), [§6](design.md#6-serialised-formats),
 [§10](design.md#10-oracles).
+
+## Stage 4b — Native checks
+
+**Issue.** [#54](https://github.com/pedrobtz/vectorscan/issues/54),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`.
+
+**Goal.** The static analyser and the allocation-failure sweep run on
+the package's C, and the match callback no longer longjmps through
+Vectorscan when an allocation fails.
+
+**Work.**
+
+- Wire `alloc-failure.yml`
+  ([#29](https://github.com/pedrobtz/vectorscan/issues/29)), and fix the
+  `R_Realloc()` in the match callback (src/vectorscan.c:280), which can
+  longjmp through `hs_scan()`: collect into `malloc()`ed buffers with a
+  failure flag, as `vctrsn_hs_scan_many()` does.
+- Wire `analyzers.yml`
+  ([#28](https://github.com/pedrobtz/vectorscan/issues/28)).
+
+**Tests.**
+
+- alloc-failure: a scan after a failed allocation returns the right
+  matches, `alloc-failure.yml` (#29).
+- analyzers: the dropped `free_scan_context()` of #28 reported once on a
+  branch.
+
+**Exit criteria.**
+
+- `alloc-failure` and `analyzers` run from `.github/workflows/`, and their
+  rows are `done`.
+- Each test above exists, compares against its oracle and was seen to
+  fail.
+
+**Design.** [§5.3](design.md#53-callbacks-and-unwinding),
+[§10](design.md#10-oracles).
+
+## Stage 4c — C tests, mutation and fuzz
+
+**Issue.** [#55](https://github.com/pedrobtz/vectorscan/issues/55),
+sub-issue of [v0.1.0](https://github.com/pedrobtz/vectorscan/issues/18).
+
+**CI.** `quick`.
+
+**Goal.** The package's C is tested outside R, mutated, and fuzzed with
+harnesses that carry an oracle.
+
+**Work.**
+
+- C tests outside R and `mutation.yml` over them
+  ([#30](https://github.com/pedrobtz/vectorscan/issues/30)).
+- `fuzz.yml` with harnesses that carry an oracle, and a `reach-floor`
+  ([#31](https://github.com/pedrobtz/vectorscan/issues/31),
+  [#32](https://github.com/pedrobtz/vectorscan/issues/32)). r-actions'
+  `fuzz.yml` compiles C with `clang` and cannot build libhs, so the
+  harnesses over Vectorscan need either a change there or a narrower
+  scope.
+- Read the mutation survivors and the fuzz-reach and native-coverage gap
+  lists, and file the ones that are missing oracles.
+
+**Tests.**
+
+- mutation: the doubling in `grow_many_context()` changed to `+1` by hand
+  fails a C test (#30).
+- fuzz: to be settled (see #31).
+
+**Exit criteria.**
+
+- `mutation` runs from `.github/workflows/` and its row is `done`.
+- fuzz and fuzz-reach: to be settled (see #31).
+- After 4a, 4b and 4c, `assurance.yaml` is green and every `gap #<issue>`
+  in `.agents/assurance.md` is closed or moved under "After 0.1.0" here
+  with a reason.
+
+**Design.** [§10](design.md#10-oracles).
 
 ## Stage 5 — Full CI
 
@@ -431,4 +495,4 @@ find is fixed.
 ## Blocking open questions
 
 None. The open question in [§13](design.md#13-open-questions) is settled
-inside Stage 4.
+inside Stage 4a or 4b, once the expert recommendation is in.

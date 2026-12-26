@@ -314,4 +314,4 @@ None blocks a stage of the 0.1.0 roadmap.
 - What the verbs do with invalid UTF-8 under `HS_FLAG_UTF8`: refuse the
   call, or give `NA` for the element
   ([#35](https://github.com/pedrobtz/vectorscan/issues/35)). Settled in
-  Stage 4.
+  Stage 4a or 4b.
