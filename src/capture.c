@@ -4,6 +4,7 @@
 #define R_NO_REMAP
 #include <R.h>
 #include <Rinternals.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef HAVE_PCRE2
@@ -60,6 +61,18 @@ static void stop_invalid_handle(const char *what) {
   UNPROTECT(4);
 }
 
+/* A malloc() for PCRE2 failed: vectorscan_error_nomem, the class of
+   Vectorscan's HS_NOMEM (stop_native_error() in R/errors.R). */
+static void stop_nomem(const char *operation) {
+  SEXP code = PROTECT(Rf_ScalarInteger(-2));
+  SEXP op = PROTECT(Rf_mkString(operation));
+  SEXP call = PROTECT(Rf_lang3(Rf_install("stop_native_error"), code, op));
+  SEXP name = PROTECT(Rf_mkString("vectorscan"));
+  SEXP ns = PROTECT(R_FindNamespace(name));
+  Rf_eval(call, ns);
+  UNPROTECT(5);
+}
+
 static pcre2_code *pcre2_code_addr(SEXP xptr) {
   if (TYPEOF(xptr) != EXTPTRSXP) {
     Rf_error("Internal error: PCRE2 pattern pointer is invalid.");
@@ -76,8 +89,15 @@ static pcre2_code *pcre2_code_addr(SEXP xptr) {
    failure only means the interpreter runs instead.
 
    Returns list(ptr, names, jit): `names` has one entry per capture group,
-   "" for unnamed groups. */
+   "" for unnamed groups.
+
+   The external pointer is made, empty, before pcre2_compile() mallocs the
+   code, so that no later R allocation can fail with the code unowned
+   (#81, design 5.3). */
 SEXP vctrsn_pcre2_compile(SEXP pattern, SEXP use_jit) {
+  SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(xptr, pcre2_code_finalizer, TRUE);
+
   const char *text = Rf_translateCharUTF8(STRING_ELT(pattern, 0));
   int errcode = 0;
   PCRE2_SIZE erroffset = 0;
@@ -89,9 +109,7 @@ SEXP vctrsn_pcre2_compile(SEXP pattern, SEXP use_jit) {
     Rf_error("Invalid pattern at offset %d: %s", (int)erroffset,
              (const char *)message);
   }
-
-  SEXP xptr = PROTECT(R_MakeExternalPtr(code, R_NilValue, R_NilValue));
-  R_RegisterCFinalizerEx(xptr, pcre2_code_finalizer, TRUE);
+  R_SetExternalPtrAddr(xptr, code);
 
   int jit = Rf_asLogical(use_jit) == TRUE &&
             pcre2_jit_compile(code, PCRE2_JIT_COMPLETE) == 0;
@@ -134,17 +152,48 @@ SEXP vctrsn_pcre2_compile(SEXP pattern, SEXP use_jit) {
 
 /* -- capturing over a character vector ------------------------------------- */
 
-/* PCRE2's per-call allocations (the match data) come from R_alloc(), which
-   R reclaims itself if the call is left by an error or an interrupt, so no
-   exit path can leak them. */
-static void *r_alloc_for_pcre2(size_t size, void *unused) {
-  (void)unused;
-  return R_alloc(size, 1);
+/* The match data and match context of one capture loop, on PCRE2's default
+   (malloc) allocator. The interpreter allocates its frame vector lazily, on
+   the first interpreted pcre2_match(), and keeps it in the match data for
+   every later element, so nothing PCRE2 allocates may come from R_alloc(),
+   whose per-element vmaxset() would release it mid-loop (#72). They belong
+   to an external pointer made, empty, before them, whose finalizer frees
+   them if an R error (an interrupt, a failed allocation) leaves the loop
+   (#56, design 5.3). */
+typedef struct {
+  pcre2_match_data *md;
+  pcre2_match_context *mcontext;
+} vctrsn_pcre2_match_t;
+
+static void pcre2_match_finalizer(SEXP xptr) {
+  vctrsn_pcre2_match_t *m = (vctrsn_pcre2_match_t *)R_ExternalPtrAddr(xptr);
+  if (m != NULL) {
+    R_ClearExternalPtr(xptr);
+    pcre2_match_data_free(m->md);
+    pcre2_match_context_free(m->mcontext);
+    free(m);
+  }
 }
 
-static void r_free_for_pcre2(void *ptr, void *unused) {
-  (void)ptr;
-  (void)unused;
+/* The owner of a match data for `code` and a match context, both made. */
+static SEXP pcre2_match_owner(pcre2_code *code) {
+  SEXP xptr = PROTECT(R_MakeExternalPtr(NULL, R_NilValue, R_NilValue));
+  R_RegisterCFinalizerEx(xptr, pcre2_match_finalizer, TRUE);
+  vctrsn_pcre2_match_t *m =
+      (vctrsn_pcre2_match_t *)calloc(1, sizeof(vctrsn_pcre2_match_t));
+  if (m == NULL) {
+    stop_nomem("capture");
+  }
+  R_SetExternalPtrAddr(xptr, m);
+  /* NULL contexts: PCRE2's malloc() and free(). */
+  m->md = pcre2_match_data_create_from_pattern(code, NULL);
+  m->mcontext = pcre2_match_context_create(NULL);
+  if (m->md == NULL || m->mcontext == NULL) {
+    pcre2_match_finalizer(xptr);
+    stop_nomem("capture");
+  }
+  UNPROTECT(1);
+  return xptr;
 }
 
 /* Match every element of `x` once (the first match, as regexec() does) and
@@ -172,13 +221,10 @@ SEXP vctrsn_pcre2_capture_many(SEXP code_xptr, SEXP x, SEXP match_limit,
   int *matched_p = LOGICAL(matched);
   int *errors_p = INTEGER(errors);
 
-  pcre2_general_context *gcontext =
-      pcre2_general_context_create(r_alloc_for_pcre2, r_free_for_pcre2, NULL);
-  pcre2_match_data *md = pcre2_match_data_create_from_pattern(code, gcontext);
-  pcre2_match_context *mcontext = pcre2_match_context_create(gcontext);
-  if (gcontext == NULL || md == NULL || mcontext == NULL) {
-    Rf_error("Out of memory while preparing a PCRE2 match.");
-  }
+  SEXP owner = PROTECT(pcre2_match_owner(code));
+  vctrsn_pcre2_match_t *pm = (vctrsn_pcre2_match_t *)R_ExternalPtrAddr(owner);
+  pcre2_match_data *md = pm->md;
+  pcre2_match_context *mcontext = pm->mcontext;
   /* NA leaves PCRE2's default. The match limit bounds the work per element
      in both the interpreter and JIT; the depth limit (a heap limit since
      PCRE2 10.30) applies to the interpreter. */
@@ -239,6 +285,12 @@ SEXP vctrsn_pcre2_capture_many(SEXP code_xptr, SEXP x, SEXP match_limit,
         rc = pcre2_match(code, (PCRE2_SPTR)text, length, 0, PCRE2_NO_JIT, md,
                          mcontext);
       }
+      /* The frame vector could not grow: out of memory, as an R_alloc()
+         failure was, rather than a row PCRE2 gave up on. */
+      if (rc == PCRE2_ERROR_NOMEMORY) {
+        pcre2_match_finalizer(owner);
+        stop_nomem("capture");
+      }
       if (rc > 0) {
         matched_p[i] = TRUE;
         ov = pcre2_get_ovector_pointer(md);
@@ -261,10 +313,11 @@ SEXP vctrsn_pcre2_capture_many(SEXP code_xptr, SEXP x, SEXP match_limit,
         SET_STRING_ELT(column, i, NA_STRING);
       }
     }
-    /* Releases what translateCharUTF8() took, never the match data, which
-       was allocated before the loop. */
+    /* Releases what translateCharUTF8() took. Nothing of PCRE2's is
+       R_alloc()ed (#72). */
     vmaxset(vmax);
   }
+  pcre2_match_finalizer(owner);
 
   SEXP out = PROTECT(Rf_allocVector(VECSXP, 3));
   SEXP names = PROTECT(Rf_allocVector(STRSXP, 3));
@@ -275,7 +328,7 @@ SEXP vctrsn_pcre2_capture_many(SEXP code_xptr, SEXP x, SEXP match_limit,
   SET_VECTOR_ELT(out, 0, matched);
   SET_VECTOR_ELT(out, 1, groups);
   SET_VECTOR_ELT(out, 2, errors);
-  UNPROTECT(5);
+  UNPROTECT(6);
   return out;
 }
 
