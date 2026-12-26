@@ -168,6 +168,10 @@ check(
   ))
 )
 
+# A 1,000-byte chunk of "x" under "foo.*bar" ends the LBR engine's
+# vermicelliExec() inside a run of its character: without patch 0005
+# (VectorCamp/vectorscan#451, still open as of 5.4.14) ASan reports a
+# heap-buffer-overflow reading past the chunk's end.
 sdb <- hs_database(HS_MODE_STREAM)
 hs_compile(sdb, c("foo.*bar", "baz"))
 for (i in 1:20) {

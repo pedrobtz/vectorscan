@@ -26,6 +26,7 @@ cmake/backtrace.cmake	cmake/backtrace.cmake
 cmake/boost.cmake	cmake/boost.cmake
 cmake/build_wrapper.cmake	cmake/build_wrapper.cmake
 cmake/build_wrapper.sh	cmake/build_wrapper.sh
+cmake/build_wrapper_mingw.sh	cmake/build_wrapper_mingw.sh
 cmake/cflags-arm.cmake	cmake/cflags-arm.cmake
 cmake/cflags-generic.cmake	cmake/cflags-generic.cmake
 cmake/cflags-ppc64le.cmake	cmake/cflags-ppc64le.cmake
@@ -34,6 +35,7 @@ cmake/compiler.cmake	cmake/compiler.cmake
 cmake/config.h.in	cmake/config.h.in
 cmake/formatdate.py	cmake/formatdate.py
 cmake/keep.syms.in	cmake/keep.syms.in
+cmake/libcsyms.sh	cmake/libcsyms.sh
 cmake/osdetection.cmake	cmake/osdetection.cmake
 cmake/pcre.cmake	cmake/pcre.cmake
 cmake/platform.cmake	cmake/platform.cmake
@@ -132,6 +134,7 @@ src/nfa/accelcompile.h	src/nfa/accelcompile.h
 src/nfa/arm/shufti.hpp	src/nfa/arm/shufti.hpp
 src/nfa/arm/truffle.hpp	src/nfa/arm/truffle.hpp
 src/nfa/arm/vermicelli.hpp	src/nfa/arm/vermicelli.hpp
+src/nfa/arm/vermicelli_sve.h	src/nfa/arm/vermicelli_sve.h
 src/nfa/callback.h	src/nfa/callback.h
 src/nfa/castle.c	src/nfa/castle.c
 src/nfa/castle.h	src/nfa/castle.h
@@ -270,7 +273,6 @@ src/nfa/trufflecompile.h	src/nfa/trufflecompile.h
 src/nfa/vermicelli.hpp	src/nfa/vermicelli.hpp
 src/nfa/vermicelli_run.h	src/nfa/vermicelli_run.h
 src/nfa/vermicelli_simd.cpp	src/nfa/vermicelli_simd.cpp
-src/nfa/vermicelli_sve.h	src/nfa/vermicelli_sve.h
 src/nfa/vermicellicompile.cpp	src/nfa/vermicellicompile.cpp
 src/nfa/vermicellicompile.h	src/nfa/vermicellicompile.h
 src/nfa/x86/shufti.hpp	src/nfa/x86/shufti.hpp
