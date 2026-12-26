@@ -66,7 +66,15 @@ jobs:
       max-total-time: 1800
       timeout-minutes: 90
       keep-going: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-      reach-floor: 0
+      # The dispatched half-hour run of 2026-12-26 reached 50.2% of the
+      # lines of reach-sources and the 30-second pull request runs about
+      # the same: the fixed patterns, not the fuzzing time, set it (#64).
+      # The seeds alone reach 48% (locally), so a pull request that starts
+      # without a cached corpus clears it too: they are the hand-written
+      # seeds plus a set cover (-set_cover_merge=1 -use_counters=0) of a
+      # local campaign's corpus, 125 inputs of 7 KB. Raise it with the
+      # patterns.
+      reach-floor: 45
 
   # One issue per distinct finding of a scheduled run, labelled fuzz.
   report:
