@@ -256,6 +256,13 @@ compile errors are `vectorscan_error_compile` with the offending
   `VECTORSCAN_CMAKE_ARGS` tune the build. `VECTORSCAN_ALLOW_STUBS=true`
   builds no-op stubs that error on use, with the class
   `vectorscan_error_unavailable`; it is for wrapper development only.
+- `src/core.c` is the R-free core: the UTF-8 check and the match buffers
+  the scans collect into, with neither R's nor Vectorscan's headers, so
+  that the C tests (`tools/ctest`, under mutation) and the fuzz target
+  (`tools/fuzz`) build it without R. `tools/fuzz/build-libhs.sh` builds
+  the vendored tree as a static `libhs` for both, as configure does but
+  without the fat runtime, at `-O1`, and with Boost from the BH tarball on
+  CRAN (Stage 4c, 2026-12-26: the runners have no R).
 - The bundled builds run `-jN` from `MAKEFLAGS`, else 2 (D6).
   `VECTORSCAN_BUILD_JOBS` overrides it and must be a positive integer.
   configure logs the number and where it came from (`build jobs: 3
@@ -301,6 +308,8 @@ records which tests carry them, and the gaps.
 | Hyperscan pattern files | the format's specification examples (`hsbench`, `hscollider`) |
 | Capture groups | `utils::strcapture(perl = TRUE)`, `regexec(perl = TRUE)`, every rule tried in order, JIT against the interpreter |
 | Invalid UTF-8 under `HS_FLAG_UTF8` | `validUTF8()` |
+| The UTF-8 check in C (`src/core.c`) | a second decoder written from RFC 3629's definition |
+| The scan engine, fuzzed | block, stream (cut where the input says) and vectored scans of the same input give the same matches. Deliberate difference: repeats of a `HS_FLAG_MULTILINE` pattern's match are dropped before comparing, because stream and vectored mode report a `$` match before a final newline twice and block mode once ([#60](https://github.com/pedrobtz/vectorscan/issues/60)) |
 <!-- markdownlint-enable MD013 -->
 
 ## 11. After 0.1.0
