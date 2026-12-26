@@ -1,16 +1,14 @@
 ## Submission
 
-Not yet submitted. This is a draft for the first submission; complete the
-check results and test environments from the release run before submitting.
+This is a first submission. It has not been sent to CRAN: the package goes to
+r-universe first.
 
-vectorscan wraps Vectorscan, the portable fork of Intel Hyperscan, for
-high-performance multi-pattern regular expression matching from R. The
-Vectorscan sources are bundled, so no system regex library is required.
+vectorscan binds Vectorscan, the portable fork of Intel Hyperscan, to match
+many regular expressions against text in one pass, and uses PCRE2 to parse
+capture groups into data frames. Both libraries are bundled, so no system
+regex library is required.
 
 ## R CMD check results
-
-To be filled in from the release run. The expected result for a first
-submission is:
 
 0 errors | 0 warnings | 1 note
 
@@ -18,32 +16,48 @@ submission is:
   Maintainer: 'Pedro Baltazar <pedrobtz@gmail.com>'
   New submission
 
+The installed size, mostly the compiled Vectorscan library, is between about
+5 and 11 MB, depending on the platform and its debug information.
+
 ## Test environments
 
-To be filled in. Continuous integration currently runs R CMD check --as-cran
-on Ubuntu (R release) and in R-hub's clang23 container (clang 23,
--std=gnu23, libc++) on every pull request, and on macOS, Windows and Ubuntu
-(R release and oldrel-1) after merge.
+GitHub Actions, R CMD check --as-cran:
+
+* macOS (R release)
+* Windows (R release and R devel)
+* Ubuntu (R release and oldrel-1)
+* R-hub containers, R devel: clang23, ubuntu-clang, ubuntu-gcc16,
+  nosuggests, nold
+
+The compiled code is also checked with AddressSanitizer (clang and GCC),
+UndefinedBehaviorSanitizer, valgrind, rchk, LTO, GCC's -fanalyzer, the
+rcnst, rlibro and vnu checks, and gctorture.
 
 ## Bundled sources
 
-src/vendor/vectorscan/ is Vectorscan 5.4.14 under the BSD-3-Clause licence,
-trimmed to what is needed to build its library, with six small local
-patches (build without Ragel, build-flag fixes, removal of
-diagnostic-suppressing pragmas, and two memory-safety fixes reported
-upstream). Intel Corporation, VectorCamp PC and Arm
-Limited are credited in Authors@R as copyright holders, the upstream licence
-ships as src/vendor/vectorscan/LICENSE, and the provenance and patches are
-recorded in inst/COPYRIGHTS.
+src/vendor/vectorscan/ is Vectorscan 5.4.14 (BSD-3-Clause), trimmed to what
+is needed to build its library, with six small local patches: build without
+Ragel, two compiler-flag fixes, removal of diagnostic-suppressing pragmas, a
+read past the end of the input (reported upstream as
+VectorCamp/vectorscan#451) and an out-of-bounds array index (undefined
+behaviour).
+
+src/vendor/pcre2/ is the library subset of PCRE2 10.48 (BSD-3-Clause with the
+PCRE2 exception), unpatched. It is built only when no system PCRE2 is found,
+with its symbols hidden.
+
+The copyright holders are credited in Authors@R. The upstream licences ship
+with the sources, and provenance and patches are recorded in inst/COPYRIGHTS.
 
 ## Installation
 
-The bundled library is built with CMake (SystemRequirements: cmake) using
+The bundled libraries are built with CMake (SystemRequirements: cmake) using
 R's own C and C++ compilers, two parallel jobs by default. Boost headers come
 from the BH package (LinkingTo). Nothing is downloaded during installation.
+Vectorscan supports x86-64, AArch64 and little-endian 64-bit POWER; on any
+other architecture configure stops with a message that names it.
 
-## Compiled code
+## Method references
 
-The package contains C code and is checked under AddressSanitizer,
-UndefinedBehaviorSanitizer, valgrind, rchk, LTO and gctorture in continuous
-integration.
+Wang et al. (2019), cited in the Description field, describe the Hyperscan
+matching algorithms that Vectorscan implements.

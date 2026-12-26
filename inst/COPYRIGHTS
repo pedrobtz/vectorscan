@@ -40,7 +40,8 @@ src/vendor/vectorscan/
     Copyright (c) 2004-2006, Intel Corporation, BSD licence.
   - Patched Boost Graph headers under
     src/vendor/vectorscan/include/boost-patched/, Boost Software
-    License 1.0.
+    License 1.0; graph/dominator_tree.hpp is
+    Copyright (C) 2005-2009 Jongsoo Park.
 
 src/vendor/pcre2/
 

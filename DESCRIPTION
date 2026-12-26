@@ -1,6 +1,6 @@
 Package: vectorscan
-Title: R Bindings to Vectorscan and Hyperscan
-Version: 0.0.0.9000
+Title: Multi-Pattern Regular Expressions with 'Vectorscan'
+Version: 0.1.0
 Authors@R: c(
     person("Pedro", "Baltazar", , "pedrobtz@gmail.com",
            role = c("aut", "cre", "cph")),
@@ -10,6 +10,8 @@ Authors@R: c(
            comment = "Vectorscan, bundled in src/vendor/vectorscan"),
     person("Arm Limited", role = "cph",
            comment = "Vectorscan, bundled in src/vendor/vectorscan"),
+    person("Jongsoo", "Park", role = "cph",
+           comment = "Patched Boost Graph header, bundled in src/vendor/vectorscan"),
     person("University of Cambridge", role = "cph",
            comment = "PCRE2, bundled in src/vendor/pcre2"),
     person("Philip", "Hazel", role = "cph",
@@ -17,16 +19,24 @@ Authors@R: c(
     person("Zoltan", "Herczeg", role = "cph",
            comment = "PCRE2 just-in-time compiler, bundled in src/vendor/pcre2")
   )
-Description: Compile and scan high-performance regular expression databases
-    using Vectorscan or Hyperscan from R. The package exposes block, vectored,
-    and streaming scans with R-friendly match results and callback support.
+Description: Compile thousands of regular expressions into one database and
+    match them against text in a single pass, with block, vectored and
+    streaming scans, match data frames and callbacks. The engine is
+    'Vectorscan', the portable fork of Intel 'Hyperscan', described by Wang et
+    al. (2019) <https://www.usenix.org/conference/nsdi19/presentation/wang-xiang>.
+    Vectorized functions detect, count and extract matches in character
+    vectors, and capture groups are parsed into data frame columns with the
+    'PCRE2' library. Both libraries are bundled and built at installation.
 License: MIT + file LICENSE
 Copyright: See inst/COPYRIGHTS.
 URL: https://pedrobtz.github.io/vectorscan/,
     https://github.com/pedrobtz/vectorscan
 BugReports: https://github.com/pedrobtz/vectorscan/issues
-SystemRequirements: cmake; PCRE2 (>= 10.34, optional: a copy is bundled)
+SystemRequirements: cmake (>= 3.18.4), C++17; x86-64 with SSE4.2,
+    AArch64 or little-endian 64-bit POWER (x86-64 only on Windows); PCRE2
+    (>= 10.34, optional: a copy is bundled)
 Encoding: UTF-8
+Language: en-US
 Roxygen: list(markdown = TRUE)
 Depends:
     R (>= 4.1)
@@ -41,4 +51,4 @@ Suggests:
     withr
 VignetteBuilder: knitr
 Config/testthat/edition: 3
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1

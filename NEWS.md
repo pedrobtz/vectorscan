@@ -1,4 +1,7 @@
-# vectorscan 0.0.0.9000
+# vectorscan 0.1.0
+
+First release. The entries below record the changes made while it was
+developed.
 
 - Invalid UTF-8 matched as UTF-8 is now an error of class
   `vectorscan_error_invalid_utf8`, raised before anything is scanned, with
@@ -58,6 +61,8 @@
   `-jN` in `MAKEFLAGS`, as R's own make does, default 2.
   `VECTORSCAN_BUILD_JOBS` still overrides it, and must be a positive
   integer.
+- On Windows, the headers the bundled builds generate are left with LF line
+  endings, so R CMD check no longer notes them.
 - The package installs with a compiler that does not build
   position-independent code by default, such as Fedora's GCC. The bundled
   Vectorscan's fat runtime was built without `-fPIC` and failed to link
@@ -105,7 +110,7 @@
   runaway match; warnings now name PCRE2's error. An element that overflows
   the just-in-time compiler's stack is retried in the interpreter, and
   `hs_capture_compile(jit = FALSE)` runs the interpreter throughout.
-- PCRE2 is now part of the build, for the upcoming `hs_capture()`: a system
+- PCRE2 is now part of the build, for `hs_capture()`: a system
   PCRE2 (>= 10.34) when available, else a bundled PCRE2 10.48 compiled with
   its symbols hidden so it cannot clash with the PCRE2 R itself loads.
   `VECTORSCAN_PCRE2` selects the route.
@@ -123,11 +128,11 @@
   serialization.
 - The package now vendors the Vectorscan source and builds the native library
   from source by default during configuration.
-- The bundled Vectorscan is updated to 5.4.13, which fixes a stack buffer
-  overflow in `rvermicelliDoubleExecReal()`, an AVX-512 scanning bug, SVE
-  accelerator bugs, an integer overflow, a wrong page-size assumption on Apple
-  Silicon, and compiler errors with clang 21 and GCC 15/16. Invalid character
-  classes are now a compile error.
+- That update includes Vectorscan 5.4.13, which fixed a stack buffer overflow
+  in `rvermicelliDoubleExecReal()`, an AVX-512 scanning bug, SVE accelerator
+  bugs, an integer overflow, a wrong page-size assumption on Apple Silicon,
+  and compiler errors with clang 21 and GCC 15/16. Invalid character classes
+  are a compile error.
 - Compile errors now report Vectorscan's message correctly; it was read after
   being freed.
 - `hs_deserialize()` and `hs_load()` now restore the database mode and the
