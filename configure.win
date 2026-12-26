@@ -118,6 +118,16 @@ check_arch() {
   exit 1
 }
 
+# CMake on Windows writes the headers it generates (hs_version.h, pcre2.h)
+# with CRLF line endings. They stay under src/ after an install, where R CMD
+# check notes them, so they are converted to LF.
+lf_headers() {
+  for header in "$1"/*.h; do
+    [ -f "$header" ] || continue
+    tr -d '\r' < "$header" > "$header.tmp" && mv "$header.tmp" "$header"
+  done
+}
+
 resolve_build_jobs
 
 if [ -n "$VECTORSCAN_INCLUDE_DIR" ] && [ -n "$VECTORSCAN_LIB_DIR" ]; then
@@ -197,6 +207,7 @@ if [ "$FOUND_HS" = no ] && [ "$VECTORSCAN_USE_SYSTEM" != "true" ] && [ "$VECTORS
     cmake --build "$BUNDLED_BUILD_DIR" --target hs_runtime --config Release -j "$jobs"
     cmake --install "$BUNDLED_BUILD_DIR" --prefix "$install_prefix"
     rm -rf "$BUNDLED_BUILD_DIR"
+    lf_headers "$BUNDLED_INSTALL_DIR/include/hs"
 
     if [ -f "$BUNDLED_INSTALL_DIR/lib/libhs.a" ]; then
       PKG_CPPFLAGS="-DHAVE_HS -Ivendor/vectorscan-install/include"
@@ -276,6 +287,7 @@ build_vendored_pcre2_win() {
       cp "$PCRE2_BUILD_DIR/interface/pcre2.h" "$PCRE2_INSTALL_DIR/include/"
   ) || { rm -rf "$PCRE2_BUILD_DIR"; return 1; }
   rm -rf "$PCRE2_BUILD_DIR"
+  lf_headers "$PCRE2_INSTALL_DIR/include"
   PCRE2_CPPFLAGS="-DPCRE2_STATIC -Ivendor/pcre2-install/include"
   PCRE2_LIBS="vendor/pcre2-install/lib/libpcre2-8.a"
   PCRE2_VERSION="vendored"

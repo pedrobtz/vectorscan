@@ -8,7 +8,9 @@
 #
 # - `cmake` records its arguments. The configure step succeeds; a `--build`
 #   fails, so configure stops before compiling. The `-j` cmake received is the
-#   oracle for the parallelism, and "cmake never ran" for the refusals.
+#   oracle for the parallelism, and "cmake never ran" for the refusals. With
+#   FAKE_INSTALL set, `--build` and `--install` succeed and leave libraries
+#   and CRLF headers, as CMake writes generated headers on Windows.
 # - a fake R_HOME whose `R CMD config CC` names a fake compiler, which prints
 #   the predefined macros in $FAKE_MACROS for `-dM -E`. That is how the
 #   scripts see the target architecture.
@@ -33,7 +35,22 @@ cat > "$fakes/bin/cmake" <<'EOF'
 #!/bin/sh
 echo "cmake $*" >> "$CMAKE_LOG"
 case "$1" in
-  --build) exit 1 ;;
+  --build)
+    [ -n "${FAKE_INSTALL:-}" ] || exit 1
+    # cmake --build <dir>: PCRE2's build leaves its library and its
+    # generated header there.
+    mkdir -p "$2/interface"
+    : > "$2/libpcre2-8.a"
+    printf '#define PCRE2_MAJOR 10\r\n' > "$2/interface/pcre2.h"
+    ;;
+  --install)
+    [ -n "${FAKE_INSTALL:-}" ] || exit 0
+    # cmake --install <dir> --prefix <prefix>
+    mkdir -p "$4/lib" "$4/include/hs"
+    : > "$4/lib/libhs.a"
+    : > "$4/lib/libhs_runtime.a"
+    printf '#define HS_MAJOR 5\r\n' > "$4/include/hs/hs_version.h"
+    ;;
 esac
 exit 0
 EOF
@@ -86,8 +103,9 @@ run() {
   shift 2
   cases=$((cases + 1))
   dir="$work/case-$cases"
-  mkdir -p "$dir/src/vendor/vectorscan/src"
+  mkdir -p "$dir/src/vendor/vectorscan/src" "$dir/src/vendor/pcre2"
   : > "$dir/src/vendor/vectorscan/src/hs.h"
+  : > "$dir/src/vendor/pcre2/CMakeLists.txt"
   cp "$root/configure" "$root/configure.win" "$dir/"
   CMAKE_LOG="$dir/cmake.log"
   : > "$CMAKE_LOG"
@@ -174,6 +192,20 @@ expect_pic() {
     esac
   done
   pass
+}
+
+# expect_lf <header>: the run succeeded and left the header, its define
+# intact, with no CR. $dir is the case's package directory.
+expect_lf() {
+  if [ "$status" -ne 0 ]; then
+    fail "exit status $status"
+  elif ! grep -q '^#define' "$dir/$1" 2>/dev/null; then
+    fail "no header at $1"
+  elif [ "$(tr -cd '\r' < "$dir/$1" | wc -c | tr -d ' ')" -ne 0 ]; then
+    fail "$1 has CRLF line endings"
+  else
+    pass
+  fi
 }
 
 # expect_stubs <arch>: exit 0, no cmake call, a stub Makevars.
@@ -303,6 +335,15 @@ expect_refused aarch64
 run configure.win "aarch64 with stubs allowed" "FAKE_MACROS=$AARCH64" \
   VECTORSCAN_ALLOW_STUBS=true
 expect_stubs aarch64
+
+# -- Line endings of generated headers ----------------------------------------
+# The headers the vendored builds generate stay under src/ after an install,
+# where R CMD check notes CR or CRLF line endings. CMake writes them with CRLF
+# on Windows, so configure.win converts them.
+run configure.win "generated headers are left with LF" \
+  FAKE_INSTALL=1 VECTORSCAN_PCRE2=vendored
+expect_lf src/vendor/vectorscan-install/include/hs/hs_version.h
+expect_lf src/vendor/pcre2-install/include/pcre2.h
 
 # A system libhs is not checked: whoever built it has answered the question.
 mkdir -p "$work/system/include/hs" "$work/system/lib"
