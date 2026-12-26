@@ -103,7 +103,7 @@
 #'   fails with an error of class `vectorscan_error_invalid_handle`.
 #' @seealso [hs_detect()][hs_verbs] and friends for matching many patterns at once.
 #' @export
-#' @examplesIf !is.null(vectorscan:::pcre2_info())
+#' @examplesIf !inherits(try(hs_capture_compile("x"), TRUE), "try-error")
 #' lines <- c(
 #'   "2026-09-26 10:15:02 [INFO] api.server:42 - listening",
 #'   "not a log line",

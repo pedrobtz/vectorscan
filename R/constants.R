@@ -11,6 +11,8 @@
 #' `hs_database(bitwOr(HS_MODE_STREAM, HS_MODE_SOM_HORIZON_LARGE))`. A start
 #' beyond the horizon is reported as `NA`.
 #'
+#' @return Each constant is a single integer: a compile flag (`HS_FLAG_*`)
+#'   or a database mode (`HS_MODE_*`).
 #' @name vectorscan-constants
 #' @examples
 #' HS_FLAG_CASELESS

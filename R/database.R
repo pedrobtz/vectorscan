@@ -172,7 +172,8 @@ check_database <- function(database, compiled = FALSE) {
 #'   Literals compile faster and into smaller databases, and only the flags
 #'   `HS_FLAG_CASELESS`, `HS_FLAG_SINGLEMATCH` and `HS_FLAG_SOM_LEFTMOST`
 #'   apply; `ext` cannot be used.
-#' @return `database`, invisibly.
+#' @return The compiled `hs_database`, invisibly: `database` itself, or a
+#'   new block-mode database in the one-call form `hs_compile(patterns)`.
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -378,7 +379,7 @@ hs_info <- function(database) {
 #' Get database size
 #'
 #' @inheritParams hs_info
-#' @return Database size in bytes.
+#' @return A single number: the size of the compiled database in bytes.
 #' @export
 #' @examples
 #' if (hs_available()) {

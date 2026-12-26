@@ -40,7 +40,7 @@ build dependency. A system PCRE2 (10.34 or later) is used when there is one;
 otherwise the bundled copy is built.
 
 CMake is needed at install time only. Once the package is built, the machine
-that runs it does not need it.
+that runs it does not need it. configure looks for `cmake` on `PATH`.
 
 - Debian and Ubuntu: `sudo apt-get install cmake`
 - Fedora, RHEL and Rocky: `sudo dnf install cmake`

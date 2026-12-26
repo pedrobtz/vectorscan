@@ -127,7 +127,7 @@ make them \code{NA} (\code{x[!validUTF8(x)] <- NA}) or repair them
 }
 
 \examples{
-\dontshow{if (!is.null(vectorscan:::pcre2_info())) withAutoprint(\{ # examplesIf}
+\dontshow{if (!inherits(try(hs_capture_compile("x"), TRUE), "try-error")) withAutoprint(\{ # examplesIf}
 lines <- c(
   "2026-09-26 10:15:02 [INFO] api.server:42 - listening",
   "not a log line",

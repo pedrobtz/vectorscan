@@ -120,7 +120,7 @@ The matching functions report whole matches, not the groups inside them. For
 those there is `hs_capture()`, which returns a data frame with one row per
 line and one column per named group, using PCRE2 instead of Vectorscan:
 
-```{r, eval = knitr::opts_chunk$get("eval") && !is.null(vectorscan:::pcre2_info())}
+```{r, eval = knitr::opts_chunk$get("eval") && !inherits(try(vectorscan::hs_capture_compile("x"), silent = TRUE), "try-error")}
 fmt <- "^\\S+ (?<time>\\S+) \\[(?<level>\\w+)\\] (?<message>.*)$"
 hs_capture(fmt, log)
 ```

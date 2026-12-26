@@ -110,6 +110,8 @@ developed.
   `hs_capture_compile()`'s return; `?hs_compile`, `?hs_database` and
   `?hs_ext` document the `ext` column, recycling, SOM horizons and
   `hs_ext()`'s return (#108).
+- The bundled Vectorscan build no longer wraps itself in a `ccache` it
+  finds on `PATH`, which wrote its cache in the home directory (#121).
 - Argument errors have the class `vectorscan_error_argument`, with
   `vectorscan_error_mode`, `_platform`, `_flags`, `_duplicate_ids` and
   `_unknown_ids` in front of it where they apply (#109).

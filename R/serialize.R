@@ -156,7 +156,8 @@ is_mode_of <- function(saved, info_mode) {
 #' @inheritParams hs_serialize
 #' @param path File path to write. If it cannot be written, the error has
 #'   class `vectorscan_error_file`.
-#' @return `path`, invisibly.
+#' @return `path`, the file name given, invisibly. Called for its side
+#'   effect of writing the file.
 #' @export
 #' @examples
 #' if (hs_available()) {

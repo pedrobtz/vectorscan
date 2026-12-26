@@ -37,7 +37,8 @@ Literals compile faster and into smaller databases, and only the flags
 apply; \code{ext} cannot be used.}
 }
 \value{
-\code{database}, invisibly.
+The compiled \code{hs_database}, invisibly: \code{database} itself, or a
+new block-mode database in the one-call form \code{hs_compile(patterns)}.
 }
 \description{
 Patterns can be given as a character vector, optionally named, or as a

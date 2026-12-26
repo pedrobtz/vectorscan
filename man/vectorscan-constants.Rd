@@ -58,6 +58,10 @@ HS_MODE_SOM_HORIZON_MEDIUM
 
 HS_MODE_SOM_HORIZON_SMALL
 }
+\value{
+Each constant is a single integer: a compile flag (\verb{HS_FLAG_*})
+or a database mode (\verb{HS_MODE_*}).
+}
 \description{
 Integer constants used when compiling Vectorscan/Hyperscan databases.
 }

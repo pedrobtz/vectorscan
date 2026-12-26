@@ -13,7 +13,8 @@ hs_save(database, path)
 class \code{vectorscan_error_file}.}
 }
 \value{
-\code{path}, invisibly.
+\code{path}, the file name given, invisibly. Called for its side
+effect of writing the file.
 }
 \description{
 Writes the database together with what \code{\link[=hs_serialize]{hs_serialize()}} attaches to it:

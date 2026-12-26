@@ -201,6 +201,7 @@ path <- tempfile(fileext = ".hsdb")
 hs_save(db, path)
 
 load_time <- time_it(hs_load(path), n = 5L)
+unlink(path)
 
 data.frame(
   step = c("compile", "save+load", "scan once"),
