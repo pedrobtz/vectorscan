@@ -118,10 +118,13 @@ hs_load <- function(path) {
   con <- rawConnection(bytes[-(1:8)])
   on.exit(close(con), add = TRUE)
   header <- readBin(con, "integer", n = 2L, size = 4L, endian = "little")
-  if (length(header) != 2L || header[[1]] != save_version) {
+  if (length(header) != 2L) {
+    stop_vectorscan("`path` is a truncated vectorscan database file.")
+  }
+  if (!identical(header[[1]], save_version)) {
     stop_vectorscan(sprintf(
-      "`path` is a vectorscan database file of an unsupported version (%s).",
-      if (length(header)) header[[1]] else "truncated"
+      "`path` is a vectorscan database file of an unsupported version (%d).",
+      header[[1]]
     ))
   }
   # Check the pattern count against the file size before reading, so a

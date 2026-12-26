@@ -148,3 +148,124 @@ test_that("damaged hs_save() files are rejected", {
   expect_error(write_and_load(good[1:14]), class = "vectorscan_error")
   expect_error(write_and_load(good[1:30]))
 })
+
+test_that("every truncation and byte change of a serialized database is caught (#34)", {
+  skip_if_not(hs_available())
+
+  db <- hs_database()
+  hs_compile(db, c("foo", "ba+r", "x[0-9]{2}"), flags = HS_FLAG_SOM_LEFTMOST)
+  bytes <- hs_serialize(db)
+  corpus <- c("foo", "baaar x12", "", "xx99 foo bar", strrep("ab", 50))
+  # The undamaged bytes, deserialized: the oracle, which the original's
+  # matches (with SOM offsets) agree with but for the pattern text, which the
+  # bytes do not carry.
+  expected <- hs_match(hs_deserialize(bytes), corpus)
+  expect_identical(
+    expected[c("input", "id", "from", "to", "match")],
+    hs_match(db, corpus)[c("input", "id", "from", "to", "match")]
+  )
+
+  # "native": refused by Vectorscan; "same": accepted, and it scans as the
+  # original does. Anything else is a damaged database accepted silently.
+  outcome <- function(damaged) {
+    restored <- tryCatch(
+      hs_deserialize(damaged),
+      vectorscan_error_native = function(e) NULL
+    )
+    if (is.null(restored)) {
+      return("native")
+    }
+    if (identical(hs_match(restored, corpus), expected)) "same" else "different"
+  }
+
+  truncated <- vapply(
+    seq_along(bytes) - 1L,
+    function(n) outcome(bytes[seq_len(n)]),
+    character(1)
+  )
+  expect_identical(unique(truncated), "native")
+
+  for (change in as.raw(c(0x01, 0x80, 0xff))) {
+    changed <- vapply(
+      seq_along(bytes),
+      function(i) {
+        damaged <- bytes # keeps the metadata attributes
+        damaged[i] <- xor(damaged[i], change)
+        outcome(damaged)
+      },
+      character(1)
+    )
+    expect_true(
+      all(changed %in% c("native", "same")),
+      info = as.character(change)
+    )
+    # Not vacuous: most changes are refused.
+    expect_gt(mean(changed == "native"), 0.9)
+  }
+})
+
+test_that("damaged hs_save() headers are refused, at every length (#34)", {
+  skip_if_not(hs_available())
+
+  db <- hs_database()
+  hs_compile(db, c("foo", "bar"))
+  path <- withr::local_tempfile()
+  hs_save(db, path)
+  good <- readBin(path, "raw", file.info(path)$size)
+
+  load_bytes <- function(bytes) {
+    writeBin(bytes, path)
+    tryCatch(
+      {
+        hs_load(path)
+        "accepted"
+      },
+      vectorscan_error = function(e) "refused"
+    )
+  }
+  for (n in seq_along(good) - 1L) {
+    expect_identical(load_bytes(good[seq_len(n)]), "refused", info = n)
+  }
+  # A version that reads as NA is refused with the same class.
+  na_version <- good
+  na_version[9:12] <- as.raw(c(0, 0, 0, 0x80))
+  expect_identical(load_bytes(na_version), "refused")
+  # The tag, the version and the pattern count (bytes 1 to 16).
+  for (i in 1:16) {
+    damaged <- good
+    damaged[i] <- xor(damaged[i], as.raw(0x01))
+    expect_identical(load_bytes(damaged), "refused", info = i)
+  }
+})
+
+test_that("hs_load() straddles the pattern count against the file size (#37)", {
+  path <- withr::local_tempfile()
+  # A VSCANRDB file whose header claims `n` patterns, with `extra` bytes
+  # after the 8 * n bytes of metadata (negative: that many short).
+  load_file <- function(n, extra) {
+    header <- c(
+      charToRaw("VSCANRDB"),
+      writeBin(c(1L, n, rep(0L, 2L * n)), raw(), size = 4L, endian = "little")
+    )
+    bytes <- if (extra < 0) {
+      header[seq_len(length(header) + extra)]
+    } else {
+      c(header, as.raw(rep(0x5a, extra)))
+    }
+    expect_identical(length(bytes), as.integer(8 + 4 * (2 + 2 * n) + extra))
+    writeBin(bytes, path)
+    hs_load(path)
+  }
+
+  for (n in c(0L, 1L, 3L)) {
+    # One byte short of the header the count claims: truncated, before any
+    # read of the metadata or the payload.
+    expect_error(load_file(n, -1L), "truncated", class = "vectorscan_error")
+    # Exactly the header: the metadata is read, and the empty payload is
+    # refused by Vectorscan.
+    if (hs_available()) {
+      expect_error(load_file(n, 0L), class = "vectorscan_error_native")
+      expect_error(load_file(n, 1L), class = "vectorscan_error_native")
+    }
+  }
+})
