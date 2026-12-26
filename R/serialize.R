@@ -35,6 +35,16 @@ hs_serialize <- function(database) {
 #' gives it, which is `0` for patterns compiled without
 #' [HS_FLAG_SOM_LEFTMOST].
 #'
+#' @section Trusted input only:
+#' Load only databases you or a trusted party serialized. Vectorscan checks
+#' a serialized database's header, version, platform and a CRC32C checksum
+#' of its bytes, but not the bytecode itself, so bytes crafted to pass those
+#' checks can make a later scan read or write out of bounds. Damaged bytes
+#' (a truncated file, a flipped byte) are rejected with an error; deliberately
+#' crafted ones are not. Intel Hyperscan documents the same rule. To take
+#' rules from an untrusted source, take the patterns and compile them with
+#' [hs_compile()] instead.
+#'
 #' @param bytes A raw vector produced by `hs_serialize()`.
 #' @return A compiled `hs_database` object.
 #' @export
@@ -105,6 +115,10 @@ hs_save <- function(database, path) {
 #' Reads files written by [hs_save()], and also plain Vectorscan or Hyperscan
 #' serialized databases (for which `from` behaves as described in
 #' [hs_deserialize()]).
+#'
+#' The file is trusted input, as for [hs_deserialize()]: see its section
+#' "Trusted input only". The `VSCANRDB` header is checked, and its pattern
+#' ids and flags are read as written.
 #'
 #' @param path File path to read.
 #' @return A compiled `hs_database` object.
