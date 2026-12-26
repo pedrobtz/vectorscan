@@ -101,6 +101,11 @@
   `VECTORSCAN_BUILD_JOBS` still overrides it, and must be a positive
   integer.
 
+- The package installs with a compiler that does not build
+  position-independent code by default, such as Fedora’s GCC. The
+  bundled Vectorscan’s fat runtime was built without `-fPIC` and failed
+  to link ([\#66](https://github.com/pedrobtz/vectorscan/issues/66)).
+
 - In a stub build, every native call fails with the class
   `vectorscan_error_unavailable`.
 
