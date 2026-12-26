@@ -10,20 +10,64 @@ hs_scan_vector(database, data, callback = NULL, context = NULL)
 \item{database}{A compiled block-mode \code{hs_database}.}
 
 \item{data}{A raw vector, character vector, or list of raw vectors/strings.
-Strings are scanned and checked as in \code{\link[=hs_scan]{hs_scan()}}.}
+Strings are scanned and checked as in \code{\link[=hs_scan]{hs_scan()}}. Zero blocks
+(\code{character()}, \code{list()}) are scanned as empty input.}
 
 \item{callback}{Optional function called as
-\code{callback(id, from, to, flags, context)}. Return \code{TRUE} to stop scanning.}
+\code{callback(id, from, to, flags, context)} for each match. Return \code{TRUE}
+(a single \code{TRUE}) to stop scanning; any other value, \code{NULL}, \code{NA} and
+\code{1} included, continues. See "Callbacks".}
 
-\item{context}{Optional object passed to \code{callback}.}
+\item{context}{Optional object passed to \code{callback} as it is, never
+evaluated: a symbol or a call arrives as itself.}
 }
 \value{
-A data frame of matches when \code{callback} is \code{NULL}; otherwise the
-number of callback invocations, invisibly.
+The same as \code{\link[=hs_scan]{hs_scan()}}; offsets count from the start of the
+first block, as if the blocks were concatenated.
 }
 \description{
 Scan vectored data
 }
+\section{Repeated matches}{
+
+Vectorscan can report a match more than once in vectored mode where block
+mode reports it once (#60, upstream VectorCamp/vectorscan#452). It
+happens when the match ends at the end of a block, or one byte before a
+final newline, and the pattern can also end there through \code{$}, \verb{\\z},
+\verb{\\Z}, \verb{\\b} or \verb{\\B}: \verb{c|c$} on \code{"c"}, or \verb{e$} with \link{HS_FLAG_MULTILINE} on
+\code{"e\\n"}, for example. The copies have the same \code{id} and \code{to}. The
+package passes each one on as Vectorscan reports it, to a callback as
+well as in the data frame.
+
+To get block mode's matches, use
+\verb{m <- m[order(m$from), ]; m[!duplicated(m[c("id", "to")]), ]}. The sort
+matters only under \link{HS_FLAG_SOM_LEFTMOST}, where the copies can have
+different starts and the smaller is block mode's. Patterns that share an
+id can make block mode itself report an \code{id} and \code{to} twice, and the
+recipe drops those too.
+}
+
+\section{Callbacks}{
+
+The callback runs inside Vectorscan's scan, where the caller's condition
+handlers and restarts cannot be reached directly, so what it raises is
+passed on once the scan has returned:
+\itemize{
+\item an error stops the scan and is re-raised as it was, with its class;
+\item warnings and messages do not stop it, and are signaled again, in the
+order they were raised, so \code{suppressWarnings()},
+\code{withCallingHandlers()} and the like around the scan see them, after
+the scan rather than while it runs;
+\item an interrupt, or a restart such as \code{invokeRestart("abort")}, stops the
+scan and is signaled as a condition of class \code{vectorscan_interrupt},
+which inherits from \code{interrupt}; unhandled, it returns to the top level
+as an interrupt does.
+}
+
+Other conditions (from \code{signalCondition()}) and restarts set up around
+the scan are not seen from inside the callback.
+}
+
 \examples{
 if (hs_available()) {
   db <- hs_database(HS_MODE_VECTORED)

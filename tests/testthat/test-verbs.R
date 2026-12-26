@@ -1,7 +1,6 @@
 test_that("hs_detect() agrees with grepl() on random data", {
   skip_if_not(hs_available())
-
-  set.seed(1)
+  withr::local_seed(1)
   x <- vapply(
     1:500,
     function(i) {
@@ -22,6 +21,93 @@ test_that("hs_detect() agrees with grepl() on random data", {
       grepl(patterns[[j]], x),
       info = patterns[[j]]
     )
+  }
+})
+
+test_that("hs_count(), hs_match() and hs_extract() report every occurrence a naive search finds (#98)", {
+  skip_if_not(hs_available())
+  withr::local_seed(98)
+
+  # property_trials() is in helper-trials.R.
+  n <- property_trials(500L)
+  x <- vapply(
+    seq_len(n),
+    function(i) {
+      paste(sample(c("a", "b", "c", " "), sample(0:30, 1), TRUE), collapse = "")
+    },
+    character(1)
+  )
+  x[c(17L, n %/% 2L)] <- NA
+  # Literal patterns, overlapping ones ("aa" in "aaa") included: Vectorscan
+  # reports every end offset, and a fixed-width match starts its width
+  # before it.
+  patterns <- c(
+    one = "a",
+    two = "ab",
+    three = "bca",
+    double = "aa",
+    gap = "c c"
+  )
+  starts <- function(p, s) {
+    n <- nchar(p)
+    at <- seq_len(max(nchar(s) - n + 1L, 0L))
+    if (!length(at)) {
+      return(integer())
+    }
+    at[substring(s, at, at + n - 1L) == p] - 1L
+  }
+
+  counts <- hs_count(patterns, x, per_pattern = TRUE)
+  for (j in seq_along(patterns)) {
+    want <- vapply(
+      x,
+      function(s) {
+        if (is.na(s)) NA_integer_ else length(starts(patterns[[j]], s))
+      },
+      integer(1),
+      USE.NAMES = FALSE
+    )
+    expect_identical(unname(counts[, j]), want, info = patterns[[j]])
+  }
+  expect_identical(hs_count(patterns, x), as.integer(rowSums(counts)))
+
+  rows <- list()
+  for (i in seq_along(x)) {
+    for (j in seq_along(patterns)) {
+      from <- if (is.na(x[[i]])) integer() else starts(patterns[[j]], x[[i]])
+      if (length(from)) {
+        rows[[length(rows) + 1L]] <- data.frame(
+          input = i,
+          id = j - 1L,
+          pattern = names(patterns)[[j]],
+          from = as.numeric(from),
+          to = as.numeric(from + nchar(patterns[[j]])),
+          match = unname(patterns[[j]])
+        )
+      }
+    }
+  }
+  want <- do.call(rbind, rows)
+  in_order <- function(m) {
+    m <- m[order(m$input, m$to, m$id), ]
+    rownames(m) <- NULL
+    m
+  }
+  got <- hs_match(patterns, x, som = TRUE)
+  expect_identical(in_order(got), in_order(want))
+
+  extracted <- hs_extract(patterns, x)
+  expect_length(extracted, length(x))
+  for (i in seq_along(x)) {
+    want_i <- if (is.na(x[[i]])) {
+      NA_character_
+    } else {
+      sort(as.character(unlist(lapply(patterns, function(p) {
+        rep(p, length(starts(p, x[[i]])))
+      }))))
+    }
+    got_i <- if (is.na(x[[i]])) extracted[[i]] else sort(extracted[[i]])
+    expect_identical(unname(got_i), unname(want_i), info = i)
   }
 })
 

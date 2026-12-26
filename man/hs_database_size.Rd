@@ -10,7 +10,7 @@ hs_database_size(database)
 \item{database}{A compiled \code{hs_database} object.}
 }
 \value{
-Database size in bytes.
+A single number: the size of the compiled database in bytes.
 }
 \description{
 Get database size

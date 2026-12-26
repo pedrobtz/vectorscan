@@ -32,7 +32,8 @@ test_that("a callback's own error comes out unchanged", {
   hs_compile(vdb, "o")
   expect_error(
     hs_scan_vector(vdb, "o", callback = function(...) stop("vec")),
-    "vec"
+    "vec",
+    class = "simpleError"
   )
 
   sdb <- hs_database(HS_MODE_STREAM)
@@ -40,14 +41,16 @@ test_that("a callback's own error comes out unchanged", {
   s1 <- hs_stream_open(sdb)
   expect_error(
     hs_stream_scan(s1, "o", callback = function(...) stop("streamed")),
-    "streamed"
+    "streamed",
+    class = "simpleError"
   )
   hs_stream_close(s1)
   s2 <- hs_stream_open(sdb)
   hs_stream_scan(s2, "x")
   expect_error(
     hs_stream_close(s2, callback = function(...) stop("closing")),
-    "closing"
+    "closing",
+    class = "simpleError"
   )
   expect_output(print(s2), "closed")
 })

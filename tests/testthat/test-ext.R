@@ -50,3 +50,45 @@ test_that("an offset of 2^53 reaches Vectorscan unchanged (#39)", {
   # And the boundary below matters: 12 lets only the first match through.
   expect_identical(compile(hs_ext(max_offset = 12)), 6)
 })
+
+test_that("offsets past 2^32 reach Vectorscan unchanged (#98)", {
+  skip_if_not(hs_available())
+
+  # A value cut to 32 bits would be 3 or 5: max_offset 3 keeps only the
+  # first match, min_offset 5 only the second.
+  ends <- function(ext) {
+    db <- hs_database()
+    hs_compile(db, "foo", ext = ext)
+    hs_scan(db, "foo foo")$to
+  }
+  expect_identical(ends(hs_ext(max_offset = 3)), 3)
+  expect_identical(ends(hs_ext(min_offset = 5)), 7)
+  expect_identical(ends(hs_ext(max_offset = 2^32 + 3)), c(3, 7))
+  expect_identical(ends(hs_ext(min_offset = 2^32 + 5)), numeric())
+})
+
+test_that("missing values in hs_ext() are refused with a class (#99)", {
+  fields <- c(
+    "min_offset",
+    "max_offset",
+    "min_length",
+    "edit_distance",
+    "hamming_distance"
+  )
+  for (name in fields) {
+    for (value in list(NA_real_, NA_integer_, NaN)) {
+      expect_error(
+        do.call(hs_ext, stats::setNames(list(value), name)),
+        "must not contain missing values",
+        class = "vectorscan_error_argument",
+        info = name
+      )
+    }
+    # A logical NA is not a number at all.
+    expect_error(
+      do.call(hs_ext, stats::setNames(list(NA), name)),
+      class = "vectorscan_error_argument",
+      info = name
+    )
+  }
+})

@@ -13,11 +13,14 @@ hs_deserialize(bytes)
 A compiled \code{hs_database} object.
 }
 \description{
-The mode is read from the database itself. Pattern ids and flags come from
-the attributes \code{\link[=hs_serialize]{hs_serialize()}} attaches; without them (bytes from another
+The mode is read from the database itself, with the start-of-match
+horizon (\verb{HS_MODE_SOM_HORIZON_*}) from the \code{hs_mode} attribute
+\code{\link[=hs_serialize]{hs_serialize()}} attaches, when it agrees with the database. Pattern ids
+and flags come from the attributes too; without them (bytes from another
 tool, or with the attributes dropped) \code{from} is reported as Vectorscan
 gives it, which is \code{0} for patterns compiled without
-\link{HS_FLAG_SOM_LEFTMOST}.
+\link{HS_FLAG_SOM_LEFTMOST}, and a stream-mode database's mode has no
+horizon, so it cannot take more patterns with that flag.
 }
 \section{Trusted input only}{
 

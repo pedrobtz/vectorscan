@@ -246,6 +246,10 @@ build_bundled_vectorscan() {
   # variant for CPUs without SSE4.2, which needs the SIMDe headers -- a git
   # submodule that the release archive leaves empty and that is not vendored.
   # Leaving it out gives the same variants as 5.4.12.
+  #
+  # CCACHE_FOUND=OFF: the vendored CMakeLists.txt wraps every compile and link
+  # in ccache whenever it finds one on PATH, and ccache keeps its cache in the
+  # home directory. A launcher R's own compiler line names is still passed on.
 
   cmake_args="
     -DCMAKE_BUILD_TYPE=Release
@@ -261,6 +265,7 @@ build_bundled_vectorscan() {
     -DHS_CXX_FLAGS=-Wno-error
     -DNO_SIMDE_IN_FAT=ON
     -DCMAKE_INSTALL_LIBDIR=lib
+    -DCCACHE_FOUND=OFF
   "
 
   # Boost headers: an explicit root, else the BH package (LinkingTo), else

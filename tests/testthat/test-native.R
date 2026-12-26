@@ -89,6 +89,38 @@ test_that("compile errors report Vectorscan's message", {
   db <- hs_database()
   expect_error(
     hs_compile(db, c("ok", "(")),
-    "compile error at expression 1: Missing close parenthesis"
+    "compile error at expression 1: Missing close parenthesis",
+    class = "vectorscan_error_compile"
   )
+})
+
+test_that("hs_scan_vector() of zero blocks scans as empty input (#91)", {
+  skip_if_not(hs_available())
+
+  sets <- list(
+    matches_empty = list(c("x*", "y"), c(HS_FLAG_ALLOWEMPTY, HS_FLAG_NONE)),
+    no_empty = list(c("x", "y"), HS_FLAG_NONE)
+  )
+  for (name in names(sets)) {
+    set <- sets[[name]]
+    block <- hs_compile(hs_database(), set[[1]], flags = set[[2]])
+    vectored <- hs_compile(
+      hs_database(HS_MODE_VECTORED),
+      set[[1]],
+      flags = set[[2]]
+    )
+    expected <- hs_scan(block, raw())
+    expect_identical(nrow(expected), if (name == "matches_empty") 1L else 0L)
+
+    for (data in list(character(), list(), raw(), "")) {
+      info <- paste(name, deparse(data))
+      expect_identical(hs_scan_vector(vectored, data), expected, info = info)
+      calls <- 0L
+      count <- hs_scan_vector(vectored, data, callback = function(...) {
+        calls <<- calls + 1L
+        FALSE
+      })
+      expect_identical(c(count, calls), rep(nrow(expected), 2), info = info)
+    }
+  }
 })

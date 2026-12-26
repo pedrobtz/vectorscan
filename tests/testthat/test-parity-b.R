@@ -25,9 +25,21 @@ test_that("hs_flags() reads letters and names", {
   )
   expect_identical(hs_flags(c("ucp", "none", "ii")), c(64L, 0L, 1L))
   expect_error(hs_flags("x"), class = "vectorscan_error_flags")
-  expect_error(hs_flags("caseles"), "Unknown flag \"CASELES\"")
-  expect_error(hs_flags(NA_character_), "missing")
-  expect_error(hs_flags(1L), "character")
+  expect_error(
+    hs_flags("caseles"),
+    "Unknown flag \"CASELES\"",
+    class = "vectorscan_error_flags"
+  )
+  expect_error(
+    hs_flags(NA_character_),
+    "missing",
+    class = "vectorscan_error_argument"
+  )
+  expect_error(
+    hs_flags(1L),
+    "character",
+    class = "vectorscan_error_argument"
+  )
 })
 
 test_that("hs_compile() takes flags as strings", {
@@ -42,6 +54,28 @@ test_that("hs_compile() takes flags as strings", {
 
   rules <- data.frame(pattern = c("abc", "def"), flags = c("i", ""))
   expect_identical(hs_detect(rules, c("ABC", "DEF")), c(TRUE, FALSE))
+})
+
+test_that("literal = TRUE agrees with grepl(fixed = TRUE) on metacharacters (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(112)
+
+  chars <- c(strsplit(".^$*+?()[]{}|\\/-", "")[[1]], "a", "b")
+  random <- function(n) paste(sample(chars, n, TRUE), collapse = "")
+  x <- vapply(1:500, function(i) random(sample(0:12, 1)), character(1))
+  patterns <- unique(vapply(
+    1:40,
+    function(i) random(sample(1:3, 1)),
+    character(1)
+  ))
+  per <- hs_detect(hs_compile(patterns, literal = TRUE), x, per_pattern = TRUE)
+  for (j in seq_along(patterns)) {
+    expect_identical(
+      unname(per[, j]),
+      grepl(patterns[[j]], x, fixed = TRUE),
+      info = patterns[[j]]
+    )
+  }
 })
 
 test_that("literal = TRUE matches the strings as written", {
@@ -78,9 +112,14 @@ test_that("literal = TRUE matches the strings as written", {
 
   expect_error(
     hs_compile("a", ext = hs_ext(min_length = 1), literal = TRUE),
-    "literal"
+    "literal",
+    class = "vectorscan_error_argument"
   )
-  expect_error(hs_compile("a", literal = NA), "TRUE or FALSE")
+  expect_error(
+    hs_compile("a", literal = NA),
+    "TRUE or FALSE",
+    class = "vectorscan_error_argument"
+  )
   expect_error(
     hs_compile("a", flags = HS_FLAG_UCP, literal = TRUE),
     class = "vectorscan_error_compile"
@@ -125,8 +164,7 @@ test_that("hs_read_patterns() reads Hyperscan pattern files", {
   plain <- hs_read_patterns(textConnection(c("7:/x/", "8:/y/H")))
   expect_identical(names(plain), c("id", "pattern", "flags"))
 
-  path <- tempfile(fileext = ".txt")
-  on.exit(unlink(path))
+  path <- withr::local_tempfile(fileext = ".txt")
   writeLines(c("1:/a/", "2:/b/"), path)
   expect_identical(hs_read_patterns(path)$pattern, c("a", "b"))
 
@@ -145,7 +183,8 @@ test_that("hs_read_patterns() reads Hyperscan pattern files", {
   bad("1:/a/{distance=1}")
   expect_error(
     hs_read_patterns(textConnection(c("1:/ok/", "1:/a/z"))),
-    "Line 2"
+    "Line 2",
+    class = "vectorscan_error_pattern_file"
   )
 })
 
@@ -167,10 +206,18 @@ test_that("pattern files compile and scan", {
     hs_detect(db, c("POST /a", "time-out", "tiem-out", "nothing")),
     c(TRUE, TRUE, FALSE, FALSE)
   )
-  expect_error(hs_compile(rules, ext = hs_ext()), "not both")
+  expect_error(
+    hs_compile(rules, ext = hs_ext()),
+    "not both",
+    class = "vectorscan_error_argument"
+  )
 })
 
 test_that("hs_ext() keeps offsets beyond the integer range", {
   expect_identical(hs_ext(max_offset = 3e9)$max_offset, 3e9)
-  expect_error(hs_ext(max_offset = 2^54), "2\\^53")
+  expect_error(
+    hs_ext(max_offset = 2^54),
+    "2\\^53",
+    class = "vectorscan_error_argument"
+  )
 })

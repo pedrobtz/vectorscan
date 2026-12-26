@@ -7,11 +7,11 @@
 # Everything before the `--baseline` exit is setup, under the floor: the
 # package, the inputs and the databases. The workload after it scans
 # (collecting matches, with a callback, vectored, streaming, the verbs and
-# hs_capture()), then reads, serializes, deserializes and compiles. Each
-# step may fail with the injected error; after each one, verify() checks
-# that the same database still returns the right matches, so a failure
-# that left the scratch in use or a buffer half-filled is caught here.
-# Base R only.
+# hs_capture() with JIT and in the interpreter), then reads, serializes,
+# deserializes and compiles. Each step may fail with the injected error;
+# after each one, verify() checks that the same database still returns the
+# right matches, so a failure that left the scratch in use or a buffer
+# half-filled is caught here. Base R only.
 
 suppressPackageStartupMessages(library(vectorscan))
 
@@ -23,6 +23,7 @@ streaming <- hs_compile(hs_database(HS_MODE_STREAM), "a")
 want_rows <- 5000L
 want_count <- c(1L, 0L, 5L, NA, 2L)
 blocks <- list(charToRaw(strrep("a", 100L)), charToRaw("ba"))
+interpreted <- hs_capture_compile("(\\S+) (needle)", jit = FALSE)
 
 if (identical(commandArgs(TRUE), "--baseline")) {
   quit(save = "no")
@@ -72,6 +73,12 @@ step("hs_detect", function() {
 })
 step("hs_capture", function() {
   got <- hs_capture("(\\S+) (needle)", x)
+  stopifnot(identical(got$V2, c(NA, NA, "needle", NA, "needle")))
+})
+# The interpreter's frame vector is malloc()ed by PCRE2 inside the loop
+# (#72): a failed allocation there is an out-of-memory error, not a row.
+step("hs_capture, interpreter", function() {
+  got <- hs_capture(interpreted, x)
   stopifnot(identical(got$V2, c(NA, NA, "needle", NA, "needle")))
 })
 step("hs_info", function() {

@@ -26,10 +26,10 @@
 #' identical(hs_flags("i8"), bitwOr(HS_FLAG_CASELESS, HS_FLAG_UTF8))
 hs_flags <- function(x) {
   if (!is.character(x)) {
-    stop_vectorscan("`x` must be a character vector.")
+    stop_argument("`x` must be a character vector.")
   }
   if (anyNA(x)) {
-    stop_vectorscan("`x` must not contain missing values.")
+    stop_argument("`x` must not contain missing values.")
   }
   vapply(x, parse_flag_string, integer(1), USE.NAMES = FALSE)
 }
@@ -66,7 +66,7 @@ parse_flag_string <- function(s) {
     flag_names <- sub("^HS_FLAG_", "", flag_names[nzchar(flag_names)])
     unknown <- !flag_names %in% c(flag_letters, "NONE")
     if (any(unknown)) {
-      stop_vectorscan(
+      stop_argument(
         sprintf(
           "Unknown flag %s in \"%s\". Use letters from \"%s\" or names such as \"caseless|dotall\".",
           paste0("\"", flag_names[unknown], "\"", collapse = ", "),
@@ -81,10 +81,16 @@ parse_flag_string <- function(s) {
 }
 
 # Flags given to hs_compile() or in a rules data frame: integers, or strings
-# for hs_flags().
+# for hs_flags(), a factor's labels included (#86).
 normalize_flags <- function(flags, name = "flags") {
+  if (is.factor(flags)) {
+    flags <- as.character(flags)
+  }
   if (is.character(flags)) {
     return(hs_flags(flags))
+  }
+  if (!is.numeric(flags)) {
+    stop_argument(sprintf("`%s` must be numeric or character.", name))
   }
   flags <- check_integerish(flags, name)
   check_nonnegative(flags, name)

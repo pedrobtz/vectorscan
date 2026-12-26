@@ -20,30 +20,43 @@ compile into a new block-mode database.}
 \item{expressions}{Character vector of regular expressions, or a data frame
 of rules (see Details).}
 
-\item{ids}{Optional integer ids. Defaults to zero-based pattern positions.}
+\item{ids}{Optional non-negative integer ids, recycled from length 1.
+Defaults to zero-based pattern positions.}
 
 \item{flags}{Optional flags, recycled from length 1: integers built from the
 \verb{HS_FLAG_*} constants, or strings of flag letters or names read by
 \code{\link[=hs_flags]{hs_flags()}}, such as \code{"i"} or \code{"caseless|dotall"}.}
 
-\item{ext}{Optional \code{hs_ext()} object or list of \code{hs_ext()} objects.}
+\item{ext}{Optional \code{hs_ext()} object, used for every pattern, or a list
+of \code{hs_ext()} objects (\code{NULL} for none), recycled from length 1.}
 
-\item{literal}{If \code{TRUE}, the expressions are plain strings to find, not
-regular expressions: \code{"a.b"} matches only \code{"a.b"}. Literals compile
-faster and into smaller databases, and only the flags \code{HS_FLAG_CASELESS},
-\code{HS_FLAG_SINGLEMATCH} and \code{HS_FLAG_SOM_LEFTMOST} apply; \code{ext} cannot be
-used.}
+\item{literal}{\code{TRUE} or \code{FALSE}. If \code{TRUE}, the expressions are plain
+strings to find, not regular expressions: \code{"a.b"} matches only \code{"a.b"}.
+Literals compile faster and into smaller databases, and only the flags
+\code{HS_FLAG_CASELESS}, \code{HS_FLAG_SINGLEMATCH} and \code{HS_FLAG_SOM_LEFTMOST}
+apply; \code{ext} cannot be used.}
 }
 \value{
-\code{database}, invisibly.
+The compiled \code{hs_database}, invisibly: \code{database} itself, or a
+new block-mode database in the one-call form \code{hs_compile(patterns)}.
 }
 \description{
 Patterns can be given as a character vector, optionally named, or as a
-data frame of rules with a \code{pattern} column and optional \code{id}, \code{flags} and
-\code{name} columns. Names label the patterns in the output of \link[=hs_verbs]{hs_match()},
-\link[=hs_verbs]{hs_detect()} and friends.
+data frame of rules with a \code{pattern} column and optional \code{id}, \code{flags},
+\code{name} and \code{ext} columns, each read as the argument of the same name
+(\code{ext} a list column of \code{\link[=hs_ext]{hs_ext()}} objects or \code{NULL}s, as
+\code{\link[=hs_read_patterns]{hs_read_patterns()}} writes it). Names label the patterns in the output of
+\link[=hs_verbs]{hs_match()}, \link[=hs_verbs]{hs_detect()} and friends; a \code{name}
+column is character, a factor, or whole numbers (written out in full).
 }
 \details{
+Vectorscan reports only a match's id, so patterns that share an id cannot
+be told apart in the results. \code{hs_compile()} allows it, as Vectorscan does
+(a single \code{ids} value is recycled to every pattern), but the verbs that
+report which pattern matched refuse such a database (see \link{hs_verbs}), and
+a match's start offset is known only when every pattern with its id has
+\link{HS_FLAG_SOM_LEFTMOST}.
+
 \code{hs_compile(expressions)}, without a database, compiles into a new
 block-mode database and returns it.
 }

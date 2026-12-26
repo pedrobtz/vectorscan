@@ -34,6 +34,51 @@ test_that("offsets are byte offsets into UTF-8", {
   expect_equal(matches$to, 7)
 })
 
+test_that("byte offsets agree with gregexpr(useBytes = TRUE) on random UTF-8 (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(1120)
+
+  # One- to four-byte characters.
+  alphabet <- c(
+    "a",
+    "b",
+    " ",
+    "\u00e9",
+    "\u00fc",
+    "\u65e5",
+    "\u672c",
+    "\U0001F600"
+  )
+  x <- vapply(
+    1:300,
+    function(i) {
+      paste(sample(alphabet, sample(0:15, 1), TRUE), collapse = "")
+    },
+    character(1)
+  )
+  # None of them can overlap itself, so gregexpr()'s matches, which do not
+  # overlap, are every match Vectorscan reports.
+  patterns <- c("\u00e9", "a\u00fc", "\u65e5\u672c", "\U0001F600b", " ")
+  got <- hs_match(patterns, x, som = TRUE)
+  for (j in seq_along(patterns)) {
+    p <- patterns[[j]]
+    want <- do.call(
+      rbind,
+      lapply(seq_along(x), function(i) {
+        at <- as.vector(gregexpr(p, x[[i]], fixed = TRUE, useBytes = TRUE)[[1]])
+        if (at[[1]] == -1L) {
+          return(NULL)
+        }
+        data.frame(input = i, from = at - 1, to = at - 1 + nchar(p, "bytes"))
+      })
+    )
+    mine <- got[got$id == j - 1L, c("input", "from", "to")]
+    rownames(mine) <- NULL
+    expect_identical(mine, want, info = p)
+    expect_true(all(got$match[got$id == j - 1L] == p), info = p)
+  }
+})
+
 test_that("UTF-8 and Unicode property flags work", {
   skip_if_not(hs_available())
 
@@ -113,6 +158,52 @@ test_that("extended parameters change what matches", {
   expect_length(scan_with("abcd", NULL, "xx abxd xx"), 0L)
 })
 
+test_that("edit and Hamming distance agree with adist() and a naive window (#112)", {
+  skip_if_not(hs_available())
+  withr::local_seed(1121)
+
+  random <- function(chars, n) paste(sample(chars, n, TRUE), collapse = "")
+  x <- vapply(
+    seq_len(property_trials(200L)),
+    function(i) random(letters[1:4], sample(0:10, 1)),
+    character(1)
+  )
+  # A window of the pattern's width with at most `d` substitutions.
+  hamming <- function(s, p, d) {
+    n <- nchar(p)
+    if (nchar(s) < n) {
+      return(FALSE)
+    }
+    want <- strsplit(p, "")[[1]]
+    any(vapply(
+      seq_len(nchar(s) - n + 1L),
+      function(i) sum(strsplit(substr(s, i, i + n - 1L), "")[[1]] != want) <= d,
+      logical(1)
+    ))
+  }
+  for (round in 1:20) {
+    p <- random(letters[1:3], sample(3:5, 1))
+    d <- sample(1:2, 1)
+    edit <- hs_compile(hs_database(), p, ext = hs_ext(edit_distance = d))
+    substitutions <- hs_compile(
+      hs_database(),
+      p,
+      ext = hs_ext(hamming_distance = d)
+    )
+    info <- sprintf("%s within %d", p, d)
+    expect_identical(
+      hs_detect(edit, x),
+      as.vector(utils::adist(p, x, partial = TRUE) <= d),
+      info = info
+    )
+    expect_identical(
+      hs_detect(substitutions, x),
+      vapply(x, hamming, logical(1), p = p, d = d, USE.NAMES = FALSE),
+      info = info
+    )
+  }
+})
+
 test_that("a vectored scan equals a block scan of the concatenation (#33)", {
   skip_if_not(hs_available())
   withr::local_seed(33)
@@ -121,7 +212,8 @@ test_that("a vectored scan equals a block scan of the concatenation (#33)", {
   random_string <- function(n) {
     paste(sample(alphabet, n, replace = TRUE), collapse = "")
   }
-  for (round in 1:60) {
+  # property_trials() is in helper-trials.R.
+  for (round in seq_len(property_trials(60L))) {
     patterns <- unique(c(
       vapply(1:3, function(i) random_string(sample(1:4, 1)), character(1)),
       paste0(random_string(1), ".*", random_string(2))
@@ -207,23 +299,41 @@ test_that("scan input over the length limit is refused on every path (#36)", {
   expect_identical(nrow(hs_stream_scan(stream, at(10))), 1L)
 })
 
-test_that("raw inputs straddle 4 GiB (#36; VECTORSCAN_TEST_4GIB=true)", {
+test_that("raw inputs straddle 4 GiB on every scan (#36, #96; VECTORSCAN_TEST_4GIB=true)", {
   skip_if_not(hs_available())
   skip_if_not(
     identical(Sys.getenv("VECTORSCAN_TEST_4GIB"), "true"),
     "needs 4 GiB of memory; set VECTORSCAN_TEST_4GIB=true"
   )
 
-  db <- hs_database()
-  hs_compile(db, "a")
-  for (n in c(2^32 - 2, 2^32 - 1)) {
+  db <- hs_compile("a")
+  vdb <- hs_compile(hs_database(HS_MODE_VECTORED), "a")
+  sdb <- hs_compile(hs_database(HS_MODE_STREAM), "a")
+  # One input at a time, an "a" in its last byte, so a length cut modulo
+  # 2^32 would lose the match. The scans take the raw vector as it is: a
+  # list() of it and the scans' own checks copy nothing, so at most one
+  # input of 4 GiB is alive.
+  for (n in c(2^32 - 2, 2^32 - 1, 2^32)) {
     x <- raw(n)
     x[n] <- as.raw(0x61)
-    expect_identical(hs_scan(db, x)$to, n)
+    stream <- hs_stream_open(sdb)
+    if (n < 2^32) {
+      expect_identical(hs_scan(db, x)$to, n, info = n)
+      expect_identical(hs_scan_vector(vdb, list(x))$to, n, info = n)
+      expect_identical(hs_stream_scan(stream, x)$to, n, info = n)
+    } else {
+      expect_error(hs_scan(db, x), class = "vectorscan_error_input_length")
+      expect_error(
+        hs_scan_vector(vdb, list(x)),
+        class = "vectorscan_error_input_length"
+      )
+      expect_error(
+        hs_stream_scan(stream, x),
+        class = "vectorscan_error_input_length"
+      )
+    }
+    hs_stream_close(stream)
     rm(x)
     invisible(gc())
   }
-  x <- raw(2^32)
-  x[2^32] <- as.raw(0x61)
-  expect_error(hs_scan(db, x), class = "vectorscan_error_input_length")
 })

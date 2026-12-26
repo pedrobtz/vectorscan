@@ -45,8 +45,7 @@ test_that("hs_save() and hs_load() round trip through a file", {
 
   db <- hs_database()
   hs_compile(db, c("foo", "bar"))
-  path <- tempfile(fileext = ".hsdb")
-  on.exit(unlink(path), add = TRUE)
+  path <- withr::local_tempfile(fileext = ".hsdb")
 
   expect_identical(hs_save(db, path), path)
   expect_true(file.exists(path))
@@ -60,9 +59,15 @@ test_that("corrupt serialized bytes are rejected", {
   hs_compile(db, "foo")
   bytes <- hs_serialize(db)
 
-  expect_error(hs_deserialize(raw()))
-  expect_error(hs_deserialize(bytes[seq_len(length(bytes) %/% 2)]))
-  expect_error(hs_deserialize(as.raw(rep(0x5a, 256))))
+  expect_error(hs_deserialize(raw()), class = "vectorscan_error_native")
+  expect_error(
+    hs_deserialize(bytes[seq_len(length(bytes) %/% 2)]),
+    class = "vectorscan_error_native"
+  )
+  expect_error(
+    hs_deserialize(as.raw(rep(0x5a, 256))),
+    class = "vectorscan_error_native"
+  )
 })
 
 test_that("only compiled databases can be serialized", {
@@ -103,9 +108,8 @@ test_that("hs_save() files are tagged and hs_load() reads plain files too", {
 
   db <- hs_database(HS_MODE_STREAM)
   hs_compile(db, "foo")
-  tagged <- tempfile()
-  plain <- tempfile()
-  on.exit(unlink(c(tagged, plain)), add = TRUE)
+  tagged <- withr::local_tempfile()
+  plain <- withr::local_tempfile()
 
   hs_save(db, tagged)
   expect_identical(readBin(tagged, "raw", 8L), charToRaw("VSCANRDB"))
@@ -121,8 +125,7 @@ test_that("damaged hs_save() files are rejected", {
 
   db <- hs_database()
   hs_compile(db, "foo")
-  path <- tempfile()
-  on.exit(unlink(path), add = TRUE)
+  path <- withr::local_tempfile()
   hs_save(db, path)
   good <- readBin(path, "raw", file.info(path)$size)
 
@@ -130,23 +133,33 @@ test_that("damaged hs_save() files are rejected", {
     writeBin(bytes, path)
     hs_load(path)
   }
-  version_2 <- good
-  version_2[9:12] <- as.raw(c(2, 0, 0, 0))
+  # The format is version 2 (#89): the tag, the version, the pattern
+  # count, the mode, then the ids and flags.
+  expect_identical(
+    readBin(good[9:20], "integer", n = 3L, size = 4L, endian = "little"),
+    c(2L, 1L, HS_MODE_BLOCK)
+  )
+  version_3 <- good
+  version_3[9:12] <- as.raw(c(3, 0, 0, 0))
   huge_count <- good
   huge_count[13:16] <- as.raw(c(255, 255, 255, 127))
+  bad_mode <- good
+  bad_mode[17:20] <- as.raw(c(2, 0, 0, 0))
 
   expect_error(
-    write_and_load(version_2),
+    write_and_load(version_3),
     "unsupported version",
-    class = "vectorscan_error"
+    class = "vectorscan_error_file"
   )
   expect_error(
     write_and_load(huge_count),
     "truncated",
-    class = "vectorscan_error"
+    class = "vectorscan_error_file"
   )
-  expect_error(write_and_load(good[1:14]), class = "vectorscan_error")
-  expect_error(write_and_load(good[1:30]))
+  expect_error(write_and_load(bad_mode), class = "vectorscan_error_file")
+  expect_error(write_and_load(good[1:14]), class = "vectorscan_error_file")
+  expect_error(write_and_load(good[1:18]), class = "vectorscan_error_file")
+  expect_error(write_and_load(good[1:34]), class = "vectorscan_error_native")
 })
 
 test_that("every truncation and byte change of a serialized database is caught (#34)", {
@@ -181,8 +194,10 @@ test_that("every truncation and byte change of a serialized database is caught (
     if (identical(hs_match(restored, corpus), expected)) "same" else "different"
   }
 
+  # Every length and byte, or a tenth of them under gctorture
+  # (property_positions() is in helper-trials.R).
   truncated <- vapply(
-    seq_along(bytes) - 1L,
+    property_positions(length(bytes)) - 1L,
     function(n) outcome(bytes[seq_len(n)]),
     character(1)
   )
@@ -190,7 +205,7 @@ test_that("every truncation and byte change of a serialized database is caught (
 
   for (change in as.raw(c(0x01, 0x80, 0xff))) {
     changed <- vapply(
-      seq_along(bytes),
+      property_positions(length(bytes)),
       function(i) {
         damaged <- bytes # keeps the metadata attributes
         damaged[i] <- xor(damaged[i], change)
@@ -227,7 +242,7 @@ test_that("damaged hs_save() headers are refused, at every length (#34)", {
     )
   }
   truncated <- vapply(
-    seq_along(good) - 1L,
+    property_positions(length(good)) - 1L,
     function(n) load_bytes(good[seq_len(n)]),
     character(1)
   )
@@ -236,9 +251,9 @@ test_that("damaged hs_save() headers are refused, at every length (#34)", {
   na_version <- good
   na_version[9:12] <- as.raw(c(0, 0, 0, 0x80))
   expect_identical(load_bytes(na_version), "refused")
-  # The tag, the version and the pattern count (bytes 1 to 16).
+  # The tag, the version, the pattern count and the mode (bytes 1 to 20).
   header <- vapply(
-    1:16,
+    1:20,
     function(i) {
       damaged <- good
       damaged[i] <- xor(damaged[i], as.raw(0x01))
@@ -246,37 +261,54 @@ test_that("damaged hs_save() headers are refused, at every length (#34)", {
     },
     character(1)
   )
-  expect_identical(header, rep("refused", 16))
+  expect_identical(header, rep("refused", 20))
 })
 
 test_that("hs_load() straddles the pattern count against the file size (#37)", {
   path <- withr::local_tempfile()
   # A VSCANRDB file whose header claims `n` patterns, with `extra` bytes
-  # after the 8 * n bytes of metadata (negative: that many short).
-  load_file <- function(n, extra) {
+  # after the 8 * n bytes of metadata (negative: that many short). Version 1
+  # has the count only; version 2 the count and the mode (#89).
+  load_file <- function(n, extra, version) {
+    fields <- if (version == 1L) c(1L, n) else c(2L, n, HS_MODE_BLOCK)
     header <- c(
       charToRaw("VSCANRDB"),
-      writeBin(c(1L, n, rep(0L, 2L * n)), raw(), size = 4L, endian = "little")
+      writeBin(c(fields, rep(0L, 2L * n)), raw(), size = 4L, endian = "little")
     )
     bytes <- if (extra < 0) {
       header[seq_len(length(header) + extra)]
     } else {
       c(header, as.raw(rep(0x5a, extra)))
     }
-    expect_identical(length(bytes), as.integer(8 + 4 * (2 + 2 * n) + extra))
+    expect_identical(
+      length(bytes),
+      as.integer(8 + 4 * (length(fields) + 2 * n) + extra)
+    )
     writeBin(bytes, path)
     hs_load(path)
   }
 
-  for (n in c(0L, 1L, 3L)) {
-    # One byte short of the header the count claims: truncated, before any
-    # read of the metadata or the payload.
-    expect_error(load_file(n, -1L), "truncated", class = "vectorscan_error")
-    # Exactly the header: the metadata is read, and the empty payload is
-    # refused by Vectorscan.
-    if (hs_available()) {
-      expect_error(load_file(n, 0L), class = "vectorscan_error_native")
-      expect_error(load_file(n, 1L), class = "vectorscan_error_native")
+  for (version in 1:2) {
+    for (n in c(0L, 1L, 3L)) {
+      # One byte short of the header the count claims: truncated, before any
+      # read of the metadata or the payload.
+      expect_error(
+        load_file(n, -1L, version),
+        "truncated",
+        class = "vectorscan_error_file"
+      )
+      # Exactly the header: the metadata is read, and the empty payload is
+      # refused by Vectorscan.
+      if (hs_available()) {
+        expect_error(
+          load_file(n, 0L, version),
+          class = "vectorscan_error_native"
+        )
+        expect_error(
+          load_file(n, 1L, version),
+          class = "vectorscan_error_native"
+        )
+      }
     }
   }
 })

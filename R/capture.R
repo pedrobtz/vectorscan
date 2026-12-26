@@ -19,29 +19,46 @@
 #' @section Several formats:
 #' `pattern` can also be a character vector of formats, typically named, for
 #' input that mixes them (log lines from several services, say). Each element
-#' is captured by the first format, in order, that matches it. The result
-#' gains a first column, `pattern`, with the name of that format (or the
-#' expression, for an unnamed one), and has one column per group name across
-#' all formats: groups with the same name share a column, and a format that
-#' lacks a group leaves it `NA`.
+#' is captured by the first format, in order, that matches it. An element
+#' that hits `match_limit` or `depth_limit` on a format stops there, since
+#' whether that format matches is unknown: it gets an `NA` row, with
+#' `pattern` `NA`, and counts towards the warning (see "Untrusted input").
+#' The result gains a first column, `pattern`, with the name of that format
+#' (or the expression, for an unnamed one), and has one column per group
+#' name across all formats: groups with the same name share a column, and a
+#' format that lacks a group leaves it `NA`. Within one format, groups that
+#' share a name (with `(?J)`) fill one column from the first of them that
+#' took part in the match, as PCRE2 itself reads such a name. An unnamed
+#' group is called `V<k>` after its number, or `V<k>.1` (as
+#' [make.unique()] would have it) if its format names another group `V<k>`.
 #'
 #' Formats are routed with Vectorscan: one pass over `x` finds, for each
-#' element, the formats that can match it (Vectorscan's prefilter mode, which
-#' never misses a match), and PCRE2 then runs only there. The result is the
-#' same as trying every format on every element in order, but with many
-#' formats it is several times faster. A format Vectorscan cannot compile
-#' even in prefilter mode (PCRE2's branch reset `(?|...)`, for example) is
-#' simply tried on every element that is still unmatched.
+#' element, the formats that can match it (Vectorscan's prefilter mode), and
+#' PCRE2 then runs only there; with many formats that is several times
+#' faster. Vectorscan's parser and Unicode tables are not PCRE2's, so only
+#' formats the two read alike are routed: formats in ASCII that use no
+#' Unicode property (`\p`, `\P`), no `(*UCP)`, no code point escape
+#' (`\x{...}`, `\o{...}`, `\N{...}`) and no brace other than the
+#' quantifiers `{n}`, `{n,}` and `{n,m}` (PCRE2 10.43 and later also read
+#' `{,n}` and spaces inside braces as quantifiers). Every other format, and
+#' any that Vectorscan cannot compile even in prefilter mode (PCRE2's branch
+#' reset `(?|...)`, for example), is tried with PCRE2 on every element that
+#' is still unmatched. Either way, the result is that of trying every format
+#' on every element in order.
 #'
 #' @section Untrusted input:
 #' Some patterns can take exponential time on some inputs (nested
 #' quantifiers such as `(a+)+$`, for example). `match_limit` bounds the work
-#' PCRE2 may do per element, and `depth_limit` its backtracking memory (in the
+#' PCRE2 may do per element, and `depth_limit` its backtracking depth (in the
 #' interpreter; the just-in-time compiled code has its own fixed stack, and an
 #' element that exhausts it is retried in the interpreter). An element that
-#' hits a limit gives an `NA` row and counts towards the warning, so one
-#' pathological line cannot stall or abort a scan. Both default to PCRE2's
-#' own defaults (a match limit of 10,000,000).
+#' hits a limit gives an `NA` row and counts towards the warning, so a
+#' pathological line that runs into either limit costs that line, not the
+#' scan. Both default to PCRE2's own defaults (a match limit of 10,000,000).
+#' They do not bound the memory PCRE2 takes for its backtracking frames: a
+#' deeply nested match on a long element can use hundreds of megabytes under
+#' the default `depth_limit`, and if R cannot allocate them the call fails.
+#' Set `depth_limit` lower for such input.
 #'
 #' Elements that do not match, and `NA` elements, give a row of `NA`. A group
 #' that does not take part in the match (an optional group, or a branch not
@@ -49,8 +66,10 @@
 #'
 #' @section Encodings and invalid UTF-8:
 #' Elements are matched as UTF-8: latin1 and other native strings are
-#' translated first, and strings marked `"bytes"` are taken as their bytes.
-#' Every element must be valid UTF-8, as [validUTF8()] has it, with one
+#' translated first, and strings marked `"bytes"` are taken as their bytes,
+#' as are native strings that the session's locale cannot translate (any
+#' non-ASCII string in the C locale, for example). The pattern must not be
+#' marked `"bytes"`. Every element must be valid UTF-8, as [validUTF8()] has it, with one
 #' pattern or several: otherwise the call fails, before anything is matched,
 #' with an error of class `vectorscan_error_invalid_utf8` whose `index` field
 #' lists the invalid elements (see [vectorscan-errors]). To capture the rest,
@@ -68,14 +87,23 @@
 #' @param match_limit,depth_limit Optional positive whole numbers: PCRE2's
 #'   match limit and depth limit per element (see "Untrusted input"). `NULL`
 #'   keeps PCRE2's defaults.
-#' @param jit For `hs_capture_compile()`: use PCRE2's just-in-time compiler
-#'   when available. `FALSE` runs PCRE2's interpreter, which is slower but
-#'   gives the same results.
-#' @return A data frame with `length(x)` rows and one column per capture
-#'   group, plus a `pattern` column first for several formats.
+#' @param jit `TRUE` or `FALSE`. For `hs_capture_compile()`: use PCRE2's
+#'   just-in-time compiler when available. `FALSE` runs PCRE2's interpreter,
+#'   which is slower but gives the same results.
+#' @return `hs_capture()`: a data frame with `length(x)` rows and one column
+#'   per capture group, plus a `pattern` column first for several formats. A
+#'   single pattern without capture groups gives a data frame with no rows
+#'   and no columns, as [utils::strcapture()] does; several formats always
+#'   give `length(x)` rows.
+#'
+#'   `hs_capture_compile()`: an object of class `hs_capture_pattern` for a
+#'   single pattern, or `hs_capture_rules` for several formats, to pass to
+#'   `hs_capture()` as `pattern`. It holds native pointers, so it cannot be
+#'   saved and restored: one restored by [readRDS()] prints as invalid and
+#'   fails with an error of class `vectorscan_error_invalid_handle`.
 #' @seealso [hs_detect()][hs_verbs] and friends for matching many patterns at once.
 #' @export
-#' @examples
+#' @examplesIf !inherits(try(hs_capture_compile("x"), TRUE), "try-error")
 #' lines <- c(
 #'   "2026-09-26 10:15:02 [INFO] api.server:42 - listening",
 #'   "not a log line",
@@ -111,7 +139,7 @@ hs_capture <- function(
     pattern <- hs_capture_compile(pattern)
   }
   if (!is.character(x)) {
-    stop_vectorscan("`x` must be a character vector.")
+    stop_argument("`x` must be a character vector.")
   }
   # PCRE2 matches UTF-8, so invalid UTF-8 is refused before either path
   # runs, and "bytes" strings are scanned as their bytes (#35).
@@ -123,10 +151,10 @@ hs_capture <- function(
   ncap <- length(pattern$names)
   if (!is.null(proto)) {
     if (!is.data.frame(proto) && !is.list(proto)) {
-      stop_vectorscan("`proto` must be a data frame or list.")
+      stop_argument("`proto` must be a data frame or list.")
     }
     if (length(proto) != ncap) {
-      stop_vectorscan(sprintf(
+      stop_argument(sprintf(
         "`pattern` has %d capture group%s but `proto` has %d column%s.",
         ncap,
         if (ncap == 1L) "" else "s",
@@ -156,6 +184,7 @@ hs_capture <- function(
 #' @rdname hs_capture
 #' @export
 hs_capture_compile <- function(pattern, jit = TRUE) {
+  check_flag(jit, "jit")
   if (is.character(pattern) && length(pattern) > 1L) {
     return(compile_capture_rules(pattern, jit))
   }
@@ -173,6 +202,12 @@ hs_capture_compile <- function(pattern, jit = TRUE) {
 
 #' @export
 print.hs_capture_pattern <- function(x, ...) {
+  # One restored by readRDS() has lost its PCRE2 code (#106).
+  if (is_null_pointer(x$ptr)) {
+    cat("<hs_capture_pattern: invalid>\n")
+    cat("  the pattern is no longer valid; compile it again\n")
+    return(invisible(x))
+  }
   n <- length(x$names)
   cat(sprintf(
     "<hs_capture_pattern: %d group%s%s, %s>\n",
@@ -196,6 +231,45 @@ capture_column_names <- function(names) {
   names
 }
 
+# A rule-set format's column names: an unnamed group's V<k> made unique
+# against the names the format gives its other groups, so `^(a)(?<V1>b)$`
+# keeps both (#79). Named groups that share a name keep it and share a
+# column.
+rule_group_names <- function(names) {
+  out <- capture_column_names(names)
+  unnamed <- !nzchar(names)
+  taken <- unique(names[!unnamed])
+  clash <- unnamed & out %in% taken
+  if (any(clash)) {
+    out[clash] <- make.unique(c(taken, out[clash]))[-seq_along(taken)]
+  }
+  out
+}
+
+# Whether an external pointer has lost its address, as one restored by
+# readRDS() has.
+is_null_pointer <- function(ptr) {
+  identical(ptr, methods::new("externalptr"))
+}
+
+# Whether Vectorscan's prefilter reads `pattern` as PCRE2 does, so that it
+# cannot hide a match PCRE2 finds (#75). Vectorscan's parser and Unicode
+# tables are not PCRE2's: Unicode properties and (*UCP) classes (newer
+# characters, script extensions, caseless \p{Lu}), caseless matching of
+# code points written as escapes, and the brace quantifiers PCRE2 10.43
+# added ({,n}, spaces inside the braces) differ. A pattern that is ASCII and
+# uses none of them is routed; any other is tried on every element.
+prefilter_safe <- function(pattern) {
+  if (any(charToRaw(pattern) >= as.raw(0x80))) {
+    return(FALSE)
+  }
+  unsafe <- c("\\p", "\\P", "(*UCP)", "\\x{", "\\o{", "\\N{")
+  if (any(vapply(unsafe, grepl, logical(1), pattern, fixed = TRUE))) {
+    return(FALSE)
+  }
+  !grepl("\\{(?![0-9]+(?:,[0-9]*)?\\})[ 0-9,]*\\}", pattern, perl = TRUE)
+}
+
 # Column types and names from `proto`, as utils::strcapture() does (its
 # conformToProto() is not exported).
 conform_to_proto <- function(columns, proto) {
@@ -211,17 +285,19 @@ conform_to_proto <- function(columns, proto) {
   as.data.frame(out, optional = TRUE, stringsAsFactors = FALSE)
 }
 
-# -- rule sets (capture-groups plan, M4) ---------------------------------------
+# -- rule sets ---------------------------------------------------------------
 
 # Several formats, each line captured by the first rule, in order, that
-# matches it. Vectorscan, compiled in prefilter mode, finds each line's
-# candidate rules in one pass; PCRE2 then runs only on candidates. Prefilter
-# mode reports a superset of PCRE2's matches, so the result is exactly that
-# of trying every rule on every line in order. A rule Vectorscan cannot
-# compile even in prefilter mode is tried on every remaining line.
+# matches it or hits a limit on it. Vectorscan, compiled in prefilter mode,
+# finds each line's candidate rules in one pass; PCRE2 then runs only on
+# candidates. Prefilter mode reports a superset of the matches of the
+# pattern as Vectorscan reads it, so only rules it reads as PCRE2 does
+# (prefilter_safe()) are routed, and the result is that of trying every
+# rule on every line in order. Any other rule is tried on every remaining
+# line.
 compile_capture_rules <- function(patterns, jit = TRUE) {
   if (anyNA(patterns)) {
-    stop_vectorscan("`pattern` must not contain missing values.")
+    stop_argument("`pattern` must not contain missing values.")
   }
   labels <- names(patterns)
   if (is.null(labels)) {
@@ -233,11 +309,24 @@ compile_capture_rules <- function(patterns, jit = TRUE) {
   }
   patterns <- unname(patterns)
 
-  compiled <- lapply(patterns, pcre2_compile_pattern, jit = jit)
-  group_names <- lapply(compiled, function(cmp) capture_column_names(cmp$names))
+  # A rule set's PCRE2 error names the format (#80).
+  compiled <- lapply(seq_along(patterns), function(r) {
+    tryCatch(
+      pcre2_compile_pattern(patterns[[r]], jit = jit),
+      vectorscan_error_compile = function(e) {
+        stop_pcre2_compile_error(
+          e$offset,
+          e$reason,
+          expression = r - 1L,
+          label = labels[[r]]
+        )
+      }
+    )
+  })
+  group_names <- lapply(compiled, function(cmp) rule_group_names(cmp$names))
   columns <- unique(unlist(group_names))
   if ("pattern" %in% columns) {
-    stop_vectorscan("A capture group cannot be called `pattern` in a rule set.")
+    stop_argument("A capture group cannot be called `pattern` in a rule set.")
   }
 
   prefilter_flags <- Reduce(
@@ -252,21 +341,21 @@ compile_capture_rules <- function(patterns, jit = TRUE) {
   prefiltered <- vapply(
     patterns,
     function(p) {
-      ok <- tryCatch(
-        {
-          hs_compile(hs_database(), p, flags = prefilter_flags)
-          TRUE
-        },
-        error = function(e) FALSE
-      )
-      ok
+      prefilter_safe(p) &&
+        tryCatch(
+          {
+            hs_compile(hs_database(), p, flags = prefilter_flags)
+            TRUE
+          },
+          error = function(e) FALSE
+        )
     },
     logical(1),
     USE.NAMES = FALSE
   )
 
   prefilter <- NULL
-  if (any(prefiltered) && isTRUE(hs_available())) {
+  if (any(prefiltered)) {
     prefilter <- hs_database()
     hs_compile(
       prefilter,
@@ -297,7 +386,7 @@ capture_rules <- function(rules, x, proto, limits) {
       !setequal(names(proto), rules$columns) ||
         length(proto) != length(rules$columns)
     ) {
-      stop_vectorscan(sprintf(
+      stop_argument(sprintf(
         "`proto` must have one column per group name in the rules: %s.",
         paste(rules$columns, collapse = ", ")
       ))
@@ -346,9 +435,12 @@ capture_rules <- function(rules, x, proto, limits) {
       limits$match_limit,
       limits$depth_limit
     )
+    # A limit hit leaves unknown whether this rule matches, so the element
+    # stops here, with an NA row, rather than going on to later rules (#85).
     bad <- out$errors != 0L
     if (any(bad)) {
       errored[idx[bad]] <- TRUE
+      unassigned[idx[bad]] <- FALSE
       if (is.na(first_error)) first_error <- out$errors[bad][[1]]
     }
     hit <- which(out$matched %in% TRUE)
@@ -357,14 +449,19 @@ capture_rules <- function(rules, x, proto, limits) {
     }
     rows <- idx[hit]
     label[rows] <- rules$labels[[r]]
+    # Groups of one rule that share a name share a column: the first that
+    # took part fills it, as PCRE2 reads the name (#79). The rows are new,
+    # so their cells are still NA.
     for (g in seq_along(out$groups)) {
       column <- rules$group_names[[r]][[g]]
-      columns[[column]][rows] <- out$groups[[g]][hit]
+      value <- out$groups[[g]][hit]
+      fill <- !is.na(value) & is.na(columns[[column]][rows])
+      columns[[column]][rows[fill]] <- value[fill]
     }
     unassigned[rows] <- FALSE
   }
 
-  warn_capture_errors(sum(errored & is.na(label)), first_error)
+  warn_capture_errors(sum(errored), first_error)
 
   if (!is.null(proto)) {
     columns <- as.list(conform_to_proto(columns[names(proto)], proto))
@@ -380,6 +477,17 @@ capture_rules <- function(rules, x, proto, limits) {
 
 #' @export
 print.hs_capture_rules <- function(x, ...) {
+  # One restored by readRDS() has lost its PCRE2 code and its prefilter
+  # (#106).
+  pointers <- lapply(x$compiled, `[[`, "ptr")
+  if (!is.null(x$prefilter)) {
+    pointers <- c(pointers, list(x$prefilter$ptr))
+  }
+  if (any(vapply(pointers, is_null_pointer, logical(1)))) {
+    cat("<hs_capture_rules: invalid>\n")
+    cat("  the rules are no longer valid; compile them again\n")
+    return(invisible(x))
+  }
   cat(sprintf(
     "<hs_capture_rules: %d rules, %d columns (%s), %d prefiltered by Vectorscan>\n",
     length(x$patterns),
@@ -390,13 +498,19 @@ print.hs_capture_rules <- function(x, ...) {
   invisible(x)
 }
 
-# -- engine (capture-groups plan, M2) -----------------------------------------
+# -- engine ------------------------------------------------------------------
 
 pcre2_compile_pattern <- function(pattern, jit = TRUE) {
   if (!is.character(pattern) || length(pattern) != 1L || is.na(pattern)) {
-    stop_vectorscan("`pattern` must be a single string.")
+    stop_argument("`pattern` must be a single string.")
   }
-  .Call(vctrsn_pcre2_compile, enc2utf8(pattern), isTRUE(jit))
+  # PCRE2 compiles UTF-8, and a "bytes" string cannot be translated (#80).
+  if (Encoding(pattern) == "bytes") {
+    stop_argument(
+      "`pattern` must not be marked \"bytes\"; mark it \"UTF-8\" if it is UTF-8."
+    )
+  }
+  .Call(vctrsn_pcre2_compile, enc2utf8(pattern), jit)
 }
 
 # NA_integer_ keeps PCRE2's default for a limit.
@@ -407,7 +521,7 @@ capture_limits <- function(match_limit, depth_limit) {
     }
     value <- check_integerish(value, name, len = 1L)
     if (value < 1L) {
-      stop_vectorscan(sprintf("`%s` must be a positive whole number.", name))
+      stop_argument(sprintf("`%s` must be a positive whole number.", name))
     }
     value
   }
@@ -438,7 +552,7 @@ warn_capture_errors <- function(failed, first_error) {
 # vctrsn_pcre2_capture_many() in src/capture.c.
 capture_many <- function(pattern, x) {
   if (!is.character(x)) {
-    stop_vectorscan("`x` must be a character vector.")
+    stop_argument("`x` must be a character vector.")
   }
   compiled <- pcre2_compile_pattern(pattern)
   out <- .Call(

@@ -336,6 +336,19 @@ run configure.win "aarch64 with stubs allowed" "FAKE_MACROS=$AARCH64" \
   VECTORSCAN_ALLOW_STUBS=true
 expect_stubs aarch64
 
+# -- ccache --------------------------------------------------------------------
+# The vendored CMakeLists.txt wraps the build in any ccache it finds, and
+# ccache writes its cache in the home directory, so both scripts turn it off.
+for script in configure configure.win; do
+  run "$script" "the vendored build does not look for ccache"
+  if echo "$cmake_calls" | grep -- "-S src/vendor/vectorscan " |
+    grep -q -- "-DCCACHE_FOUND=OFF"; then
+    pass
+  else
+    fail "Vectorscan's cmake call lacks -DCCACHE_FOUND=OFF"
+  fi
+done
+
 # -- Line endings of generated headers ----------------------------------------
 # The headers the vendored builds generate stay under src/ after an install,
 # where R CMD check notes CR or CRLF line endings. CMake writes them with CRLF

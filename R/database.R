@@ -3,8 +3,11 @@
 #' Creates an empty database handle. Compile patterns into the handle with
 #' `hs_compile()`.
 #'
-#' @param mode One compile mode, such as `HS_MODE_BLOCK`, `HS_MODE_STREAM`, or
-#'   `HS_MODE_VECTORED`.
+#' @param mode The compile mode: exactly one of `HS_MODE_BLOCK`,
+#'   `HS_MODE_STREAM` or `HS_MODE_VECTORED`. A stream-mode database whose
+#'   patterns use [HS_FLAG_SOM_LEFTMOST] also needs a start-of-match horizon,
+#'   one of the `HS_MODE_SOM_HORIZON_*` constants OR-ed in with [bitwOr()]
+#'   (see [vectorscan-constants]).
 #' @param platform Reserved for future platform-specific compile options.
 #' @return An `hs_database` object.
 #' @export
@@ -13,7 +16,7 @@
 #' db
 hs_database <- function(mode = HS_MODE_BLOCK, platform = NULL) {
   if (!is.null(platform)) {
-    stop_vectorscan(
+    stop_argument(
       "`platform` is reserved for a future release.",
       class = "vectorscan_error_platform"
     )
@@ -55,7 +58,7 @@ check_mode <- function(mode) {
   base_modes <- c(HS_MODE_BLOCK, HS_MODE_STREAM, HS_MODE_VECTORED)
   selected <- bitwAnd(mode, Reduce(bitwOr, base_modes))
   if (!selected %in% base_modes) {
-    stop_vectorscan(
+    stop_argument(
       "`mode` must contain exactly one of HS_MODE_BLOCK, HS_MODE_STREAM, or HS_MODE_VECTORED.",
       class = "vectorscan_error_mode"
     )
@@ -123,11 +126,11 @@ is_hs_database_compiled <- function(database) {
 
 check_database <- function(database, compiled = FALSE) {
   if (!is_hs_database(database)) {
-    stop_vectorscan("`database` must be an `hs_database` object.")
+    stop_argument("`database` must be an `hs_database` object.")
   }
 
   if (compiled && !is_hs_database_compiled(database)) {
-    stop_vectorscan("`database` has not been compiled.")
+    stop_argument("`database` has not been compiled.")
   }
 
   invisible(database)
@@ -136,9 +139,19 @@ check_database <- function(database, compiled = FALSE) {
 #' Compile expressions into a database
 #'
 #' Patterns can be given as a character vector, optionally named, or as a
-#' data frame of rules with a `pattern` column and optional `id`, `flags` and
-#' `name` columns. Names label the patterns in the output of [hs_match()][hs_verbs],
-#' [hs_detect()][hs_verbs] and friends.
+#' data frame of rules with a `pattern` column and optional `id`, `flags`,
+#' `name` and `ext` columns, each read as the argument of the same name
+#' (`ext` a list column of [hs_ext()] objects or `NULL`s, as
+#' [hs_read_patterns()] writes it). Names label the patterns in the output of
+#' [hs_match()][hs_verbs], [hs_detect()][hs_verbs] and friends; a `name`
+#' column is character, a factor, or whole numbers (written out in full).
+#'
+#' Vectorscan reports only a match's id, so patterns that share an id cannot
+#' be told apart in the results. `hs_compile()` allows it, as Vectorscan does
+#' (a single `ids` value is recycled to every pattern), but the verbs that
+#' report which pattern matched refuse such a database (see [hs_verbs]), and
+#' a match's start offset is known only when every pattern with its id has
+#' [HS_FLAG_SOM_LEFTMOST].
 #'
 #' `hs_compile(expressions)`, without a database, compiles into a new
 #' block-mode database and returns it.
@@ -147,17 +160,20 @@ check_database <- function(database, compiled = FALSE) {
 #'   compile into a new block-mode database.
 #' @param expressions Character vector of regular expressions, or a data frame
 #'   of rules (see Details).
-#' @param ids Optional integer ids. Defaults to zero-based pattern positions.
+#' @param ids Optional non-negative integer ids, recycled from length 1.
+#'   Defaults to zero-based pattern positions.
 #' @param flags Optional flags, recycled from length 1: integers built from the
 #'   `HS_FLAG_*` constants, or strings of flag letters or names read by
 #'   [hs_flags()], such as `"i"` or `"caseless|dotall"`.
-#' @param ext Optional `hs_ext()` object or list of `hs_ext()` objects.
-#' @param literal If `TRUE`, the expressions are plain strings to find, not
-#'   regular expressions: `"a.b"` matches only `"a.b"`. Literals compile
-#'   faster and into smaller databases, and only the flags `HS_FLAG_CASELESS`,
-#'   `HS_FLAG_SINGLEMATCH` and `HS_FLAG_SOM_LEFTMOST` apply; `ext` cannot be
-#'   used.
-#' @return `database`, invisibly.
+#' @param ext Optional `hs_ext()` object, used for every pattern, or a list
+#'   of `hs_ext()` objects (`NULL` for none), recycled from length 1.
+#' @param literal `TRUE` or `FALSE`. If `TRUE`, the expressions are plain
+#'   strings to find, not regular expressions: `"a.b"` matches only `"a.b"`.
+#'   Literals compile faster and into smaller databases, and only the flags
+#'   `HS_FLAG_CASELESS`, `HS_FLAG_SINGLEMATCH` and `HS_FLAG_SOM_LEFTMOST`
+#'   apply; `ext` cannot be used.
+#' @return The compiled `hs_database`, invisibly: `database` itself, or a
+#'   new block-mode database in the one-call form `hs_compile(patterns)`.
 #' @export
 #' @examples
 #' if (hs_available()) {
@@ -191,9 +207,7 @@ hs_compile <- function(
   }
   check_database(database)
 
-  if (!is.logical(literal) || length(literal) != 1L || is.na(literal)) {
-    stop_vectorscan("`literal` must be TRUE or FALSE.")
-  }
+  check_flag(literal, "literal")
 
   rules <- normalize_rules(expressions, ids, flags, ext)
   expressions <- rules$pattern
@@ -213,7 +227,7 @@ hs_compile <- function(
 
   ext <- normalize_ext_list(ext, n)
   if (literal && !is.null(ext)) {
-    stop_vectorscan("`ext` cannot be used with `literal = TRUE`.")
+    stop_argument("`ext` cannot be used with `literal = TRUE`.")
   }
 
   compiled <- .Call(
@@ -225,6 +239,14 @@ hs_compile <- function(
     ext,
     literal
   )
+
+  # A pattern whose leading verbs turn UTF-8 on is matched as UTF-8 without
+  # the flag, so the flags the handle caches say so too: utf8_check() reads
+  # them, and hs_serialize() and hs_save() keep them (#83).
+  if (!literal) {
+    inline <- inline_utf8(expressions)
+    flags[inline] <- bitwOr(flags[inline], HS_FLAG_UTF8)
+  }
 
   database$ptr <- compiled$database
   database$scratch <- compiled$scratch
@@ -243,12 +265,12 @@ normalize_rules <- function(expressions, ids, flags, ext = NULL) {
   if (is.data.frame(expressions)) {
     rules <- expressions
     if (!"pattern" %in% names(rules)) {
-      stop_vectorscan("A rules data frame needs a `pattern` column.")
+      stop_argument("A rules data frame needs a `pattern` column.")
     }
     args <- list(id = ids, flags = flags, ext = ext)
     for (col in names(args)) {
       if (col %in% names(rules) && !is.null(args[[col]])) {
-        stop_vectorscan(sprintf(
+        stop_argument(sprintf(
           "Give `%s` as a column of the rules or as an argument, not both.",
           if (col == "id") "ids" else col
         ))
@@ -261,19 +283,19 @@ normalize_rules <- function(expressions, ids, flags, ext = NULL) {
     ids <- if ("id" %in% names(rules)) rules$id else ids
     flags <- if ("flags" %in% names(rules)) rules$flags else flags
     ext <- if ("ext" %in% names(rules)) rules$ext else ext
-    labels <- if ("name" %in% names(rules)) as.character(rules$name) else NULL
+    labels <- if ("name" %in% names(rules)) rule_names(rules$name) else NULL
   } else {
     labels <- names(expressions)
   }
 
   if (!is.character(expressions)) {
-    stop_vectorscan("`expressions` must be a character vector.")
+    stop_argument("`expressions` must be a character vector.")
   }
   if (length(expressions) == 0L) {
-    stop_vectorscan("`expressions` must contain at least one pattern.")
+    stop_argument("`expressions` must contain at least one pattern.")
   }
   if (anyNA(expressions)) {
-    stop_vectorscan("`expressions` must not contain missing values.")
+    stop_argument("`expressions` must not contain missing values.")
   }
 
   labels <- labels %||% rep(NA_character_, length(expressions))
@@ -286,6 +308,88 @@ normalize_rules <- function(expressions, ids, flags, ext = NULL) {
     name = unname(labels),
     ext = ext
   )
+}
+
+# A rules data frame's `name` column as labels, the same in every session
+# (#86): character as it is, a factor as its labels, whole numbers written
+# out in full rather than by as.character(), which rounds and uses
+# scientific notation by the session's options.
+rule_names <- function(name) {
+  if (is.factor(name)) {
+    return(as.character(name))
+  }
+  if (is.character(name)) {
+    return(name)
+  }
+  if (is.numeric(name)) {
+    known <- !is.na(name)
+    if (all(is.finite(name[known]) & name[known] == floor(name[known]))) {
+      out <- rep(NA_character_, length(name))
+      # + 0 turns -0 into 0.
+      out[known] <- sprintf("%.0f", as.numeric(name[known]) + 0)
+      return(out)
+    }
+  }
+  stop_argument(
+    "The `name` column of the rules must be character, a factor, or whole numbers."
+  )
+}
+
+# Which expressions turn UTF-8 mode on with a leading (*UTF8) or (*UTF)
+# verb, alone or among other leading verbs such as (*UCP) (#83). The verbs
+# are read as bytes, not with a regular expression: when an allocation fails
+# inside R's TRE engine, it stops on an assertion or crashes instead of
+# reporting it, and every hs_compile() call comes here (#125).
+inline_utf8 <- function(expressions) {
+  out <- logical(length(expressions))
+  for (i in which(startsWith(expressions, "(*"))) {
+    out[[i]] <- leading_verbs_utf8(charToRaw(expressions[[i]]))
+  }
+  out
+}
+
+# Whether the run of (*NAME) verbs at the start of `bytes`, each NAME made
+# of ASCII letters, digits, `_` and `=`, includes (*UTF8) or (*UTF).
+leading_verbs_utf8 <- function(bytes) {
+  name_bytes <- charToRaw(paste0(
+    c(LETTERS, letters, 0:9, "_", "="),
+    collapse = ""
+  ))
+  open <- charToRaw("(*")
+  close <- charToRaw(")")
+  at <- 1L
+  while (at < length(bytes) && identical(bytes[at:(at + 1L)], open)) {
+    end <- match(close, bytes[-seq_len(at + 1L)]) + at + 1L
+    if (is.na(end) || end == at + 2L) {
+      break
+    }
+    name <- bytes[(at + 2L):(end - 1L)]
+    if (!all(name %in% name_bytes)) {
+      break
+    }
+    if (rawToChar(name) %in% c("UTF8", "UTF")) {
+      return(TRUE)
+    }
+    at <- end + 1L
+  }
+  FALSE
+}
+
+# The ids that more than one pattern of `database` has.
+duplicate_ids <- function(database) {
+  ids <- database$pattern_ids
+  sort(unique(ids[duplicated(ids)]))
+}
+
+# Whether a match with each of `ids` has a known start offset: every
+# pattern of `database` with that id was compiled with HS_FLAG_SOM_LEFTMOST
+# (#74). Vectorscan reports only the id, so one pattern without the flag
+# makes the start unknown for all that share its id. An id the database
+# does not have is FALSE.
+som_known <- function(database, ids) {
+  has_som <- bitwAnd(database$pattern_flags, HS_FLAG_SOM_LEFTMOST) != 0L
+  without <- database$pattern_ids[!has_som]
+  ids %in% database$pattern_ids & !ids %in% without
 }
 
 #' Get database information
@@ -307,7 +411,7 @@ hs_info <- function(database) {
 #' Get database size
 #'
 #' @inheritParams hs_info
-#' @return Database size in bytes.
+#' @return A single number: the size of the compiled database in bytes.
 #' @export
 #' @examples
 #' if (hs_available()) {

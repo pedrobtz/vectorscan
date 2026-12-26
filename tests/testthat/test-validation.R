@@ -78,6 +78,14 @@ test_that("invalid patterns report Vectorscan's reason", {
   skip_if_not(hs_available())
 
   db <- hs_database()
-  expect_error(hs_compile(db, "[a-"), "compile error at expression 0")
-  expect_error(hs_compile(db, "a{2,1}"), "compile error at expression 0")
+  expect_error(
+    hs_compile(db, "[a-"),
+    "compile error at expression 0",
+    class = "vectorscan_error_compile"
+  )
+  expect_error(
+    hs_compile(db, "a{2,1}"),
+    "compile error at expression 0",
+    class = "vectorscan_error_compile"
+  )
 })

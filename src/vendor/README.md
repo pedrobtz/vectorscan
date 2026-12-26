@@ -28,9 +28,13 @@ about each until a release fixes it. Re-check them when updating the tree.
 - [VectorCamp/vectorscan#451](https://github.com/VectorCamp/vectorscan/issues/451)
   (our #4): `vermicelliExec()` reads past the end of the input. Patch 0005.
 - [VectorCamp/vectorscan#452](https://github.com/VectorCamp/vectorscan/issues/452)
-  (our #60): stream and vectored modes report a `HS_FLAG_MULTILINE` `$` match
-  before a final newline twice. Not worked around; `tools/fuzz/fuzz_scan.c`
-  drops the repeat before it compares modes.
+  (our #60): stream and vectored modes can report a match again at a write
+  boundary or the end of the data, when the pattern can also end there
+  through `$`, `\z`, `\Z`, `\b` or `\B`. Not worked around: the package
+  passes the repeats through and documents them (?hs_scan_vector,
+  ?hs_stream_scan, ?hs_stream_close); tests/testthat/test-repeats.R pins
+  the shapes, and `tools/fuzz/fuzz_scan.c` allows a repeat only at a cut
+  or the end.
 - [VectorCamp/vectorscan#453](https://github.com/VectorCamp/vectorscan/issues/453)
   (our #62): a misaligned 8-byte load in FDR, undefined behaviour with
   correct results on x86-64 and arm64. Not patched;
@@ -38,6 +42,15 @@ about each until a release fixes it. Re-check them when updating the tree.
 - [VectorCamp/vectorscan#455](https://github.com/VectorCamp/vectorscan/issues/455)
   (our #66): the static fat runtime is built without `-fPIC`. `configure`
   passes it in `CMAKE_C_FLAGS` and `CMAKE_CXX_FLAGS`.
+
+Found here and not reported upstream:
+
+- (our #124) `prefetch_data()` in `src/runtime.c` computes
+  `data + length - 24` for every block scan and stream write, which is
+  undefined behaviour when the data pointer is within 24 bytes of address
+  zero. R gives every empty vector the data pointer 1, so `src/vectorscan.c`
+  (`scan_bytes()`) passes an empty input as a pointer into a static buffer
+  instead.
 
 ## Checking and updating
 

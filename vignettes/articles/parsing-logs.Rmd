@@ -99,9 +99,12 @@ hs_capture(formats, mixed)
 ```
 
 Vectorscan finds, in one pass, which formats can match each line, so PCRE2
-runs only there. The result is the same as trying every format on every line
-in order. With 20 formats and a million lines that all match the last one
-(the worst case for trying in order), that takes 1.5 s against 4.1 s.
+runs only there. Only formats that Vectorscan reads as PCRE2 does are routed
+this way (ASCII formats without Unicode properties, `(*UCP)`, code point
+escapes or PCRE2's newer brace quantifiers); the others are tried on every
+line, so the result is the same as trying every format on every line in
+order. With 20 formats and a million lines that all match the last one (the
+worst case for trying in order), that takes 1.5 s against 4.1 s.
 
 ## How fast
 

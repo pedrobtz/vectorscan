@@ -11,6 +11,7 @@ Homebrew
 Hyperscan
 Hyperscan's
 JIT
+JIT's
 LF
 Lifecycle
 NFA
@@ -19,6 +20,7 @@ RHEL
 Ragel
 Rtools
 SIMD
+SOM
 SVE
 TRE
 Untrusted
@@ -47,6 +49,7 @@ prefilter
 recompiles
 regexes
 unclassed
+unhandled
 untrusted
 vendored
 webR

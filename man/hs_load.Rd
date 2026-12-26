@@ -7,27 +7,32 @@
 hs_load(path)
 }
 \arguments{
-\item{path}{File path to read.}
+\item{path}{File path to read. A file that cannot be read, or a
+\code{VSCANRDB} file with a damaged header, gives an error of class
+\code{vectorscan_error_file}.}
 }
 \value{
-A compiled \code{hs_database} object.
+A compiled \code{hs_database} object, without expressions or pattern
+names: its matches are labeled by id.
 }
 \description{
 Reads files written by \code{\link[=hs_save]{hs_save()}}, and also plain Vectorscan or Hyperscan
-serialized databases (for which \code{from} behaves as described in
-\code{\link[=hs_deserialize]{hs_deserialize()}}).
+serialized databases (for which \code{from} and the mode behave as described
+in \code{\link[=hs_deserialize]{hs_deserialize()}}).
 }
 \details{
 The file is trusted input, as for \code{\link[=hs_deserialize]{hs_deserialize()}}: see its section
 "Trusted input only". The \code{VSCANRDB} header is checked, and its pattern
-ids and flags are read as written.
+ids and flags are read as written; its mode must be one the database can
+have.
 }
 \examples{
 if (hs_available()) {
   path <- tempfile()
-  hs_save(hs_compile(c(greeting = "hel+o")), path)
+  hs_save(hs_compile(c(greeting = "hel+o", number = "[0-9]+")), path)
   db <- hs_load(path)
-  hs_match(db, "hello")
+  # The names are not saved: matches are labeled by id.
+  hs_match(db, "hello 42")
   unlink(path)
 }
 }
