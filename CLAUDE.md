@@ -49,6 +49,7 @@ Sibling packages that depend on this one: none.
 air format .                        # format R code (air, not styler)
 Rscript tools/sanitizer-exercise.R  # the error and unwind paths, base R only
 sh tools/ci/configure-test.sh       # configure's arch check and -j, faked
+sh tools/ci/ragel-test.sh           # the build without Ragel (cmake, make)
 tools/vendor/verify                 # the vendored tree against its manifest
 tools/vendor/fetch                  # rebuild the vendored tree (network, Ragel)
 tools/fuzz/build-libhs.sh /tmp/hs   # static libhs without R (CC, CFLAGS)
@@ -120,6 +121,10 @@ Two layers, bridged by `.Call`:
   `CMAKE_POSITION_INDEPENDENT_CODE` does not reach them; only a compiler
   that defaults to PIE hides it. `tools/ci/configure-test.sh` asserts the
   flag (#66, upstream VectorCamp/vectorscan#455).
+- **No build rule writes a pre-generated parser source.** Two targets use
+  each one and nothing orders them, so a parallel make runs such a rule
+  twice at once and the build fails at random (#70). Patch 0001 copies them
+  at configure time; `tools/ci/ragel-test.sh` asserts it.
 - **Nothing generated is left under `src/` with CRLF endings.** The bundled
   builds' install directories stay under `src/vendor` after an install, and
   CMake writes `hs_version.h` and `pcre2.h` with CRLF on Windows, which
