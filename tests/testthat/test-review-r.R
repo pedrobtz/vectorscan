@@ -659,6 +659,7 @@ test_that("hs_read_patterns() drops a byte-order mark in any locale (#93)", {
 # -- long character vectors -----------------------------------------------------------
 
 test_that("the verbs refuse more than .Machine$integer.max elements (#105)", {
+  skip_if_not(hs_available())
   local_mocked_bindings(verb_input_limit = function() 2)
   for (verb in list(hs_detect, hs_count, hs_match, hs_extract)) {
     expect_error(
@@ -666,7 +667,6 @@ test_that("the verbs refuse more than .Machine$integer.max elements (#105)", {
       class = "vectorscan_error_input_length"
     )
   }
-  skip_if_not(hs_available())
   expect_identical(hs_detect("a", c("a", "b")), c(TRUE, FALSE))
 })
 

@@ -112,7 +112,9 @@ test_that("a limit hit on a rule-set format gives an NA row and the warning (#85
 
   # Where the prefilter routes the first format, PCRE2 does not run it on
   # the evil line, which Vectorscan shows it cannot match: no limit is hit,
-  # and the line goes on to the second format.
+  # and the line goes on to the second format. A stub build has no
+  # prefilter, so every format runs there.
+  skip_if_not(hs_available(), "the prefilter needs Vectorscan")
   routed <- c(bad = "^(a+)+$", ok = "^(\\w+)!$")
   expect_no_warning(out <- hs_capture(routed, x, match_limit = 10000))
   expect_identical(out$pattern, c("ok", "ok"))
