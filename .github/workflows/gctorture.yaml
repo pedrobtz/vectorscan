@@ -6,9 +6,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   schedule:
-    # Daily while the roadmap to 0.1.0 is being implemented; weekly (for
-    # example "52 4 * * 6") once the package is released.
-    - cron: "52 4 * * *"
+    # Weekly, in the package's slot; never daily (maintainer, 2026-12-31).
+    - cron: "52 4 * * 6"
   workflow_dispatch:
 
 name: gctorture
