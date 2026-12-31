@@ -171,7 +171,7 @@ Shared r-actions callers: `R-CMD-check.yaml` (with a Windows R-devel row
 and the `nosuggests` and `nold` legs in the full profile),
 `native-checks.yaml` (sanitizers, valgrind, lto, rchk, cran-special),
 `gctorture.yaml` (wide step under a 10-minute budget on pull
-requests; step 100 daily at 04:52 UTC and on dispatch), `coverage.yaml`
+requests; step 100 on Saturdays at 04:52 UTC and on dispatch), `coverage.yaml`
 (pinned to a commit, as it holds a write token), `assurance.yaml`,
 `vendor.yaml`, `vendor-upstream.yaml`, `pkgdown.yaml`, `alloc-failure.yaml`,
 `fuzz.yaml` (`tools/fuzz/fuzz_scan.c`: block, stream and vectored scans
@@ -191,7 +191,7 @@ which `test-pcre2.R` asserts. It uses plain r-lib steps because the
 system job needs apt packages.
 
 The weekly runs are on Saturdays from 04:22 to 05:07 UTC, five minutes
-apart, in the package's slot (gctorture's daily run takes 04:52).
+apart, in the package's slot (gctorture takes 04:52).
 Roadmap Stages 1 and 2 are `full`, because they change the vendored
 build.
 
